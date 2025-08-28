@@ -1,0 +1,456 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Sucursales — COCALÁN{% endblock %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-home-6-line fs-5"></i>
+    <span class="fs-5">Sucursales</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <a href="{% url 'clientes' %}" class="btn btn-sm btn-outline-dark"><i class="ri-arrow-left-line me-1"></i> Volver</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  .suc-grid { display:grid; grid-template-columns: repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+  .suc-card { transition: box-shadow .15s ease; }
+  .suc-card:hover { box-shadow: 0 .25rem .75rem rgba(0,0,0,.06); }
+  .drag-handle { cursor: grab; }
+</style>
+
+<div class="container-fluid py-1">
+
+  {% if messages %}
+    <div id="messages" class="mb-3">
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body d-flex flex-wrap align-items-center gap-2">
+      <form method="get" class="d-flex flex-wrap gap-2 align-items-center flex-grow-1">
+        <select name="cliente" class="form-select form-select-sm" style="max-width:260px;">
+          <option value="">Todos los clientes</option>
+          {% for c in clientes %}
+            <option value="{{ c.id }}" {% if f_cliente == c.id|stringformat:"s" %}selected{% endif %}>{{ c.nombre }}</option>
+          {% endfor %}
+        </select>
+
+        <div class="input-group input-group-sm" style="max-width:420px;">
+          <span class="input-group-text border-0 bg-body"><i class="ri-search-line"></i></span>
+          <input type="search" name="q" value="{{ f_q }}" class="form-control" placeholder="Buscar sucursal...">
+        </div>
+
+        <select name="o" class="form-select form-select-sm" style="max-width:220px;">
+          <option value="orden" {% if f_o == "orden" %}selected{% endif %}>Orden personalizado</option>
+          <option value="nombre" {% if f_o == "nombre" %}selected{% endif %}>Nombre (A–Z)</option>
+          <option value="nombre_desc" {% if f_o == "nombre_desc" %}selected{% endif %}>Nombre (Z–A)</option>
+          <option value="region" {% if f_o == "region" %}selected{% endif %}>Región</option>
+          <option value="comuna" {% if f_o == "comuna" %}selected{% endif %}>Comuna</option>
+          <option value="activo" {% if f_o == "activo" %}selected{% endif %}>Activas primero</option>
+          <option value="recientes" {% if f_o == "recientes" %}selected{% endif %}>Recientes</option>
+        </select>
+
+        <button class="btn btn-sm btn-warning text-dark"><i class="ri-equalizer-line me-1"></i> Aplicar</button>
+      </form>
+
+      <button id="btnGuardarOrden" type="button" class="btn btn-sm btn-outline-primary ms-auto d-none">
+        <i class="ri-save-3-line me-1"></i> Guardar orden
+      </button>
+    </div>
+  </div>
+
+  <div class="suc-grid" id="sucGrid">
+  {% for s in sucursales %}
+    <div class="card suc-card border rounded-3 mb-2" data-id="{{ s.id }}">
+      <div class="card-body d-flex justify-content-between align-items-start p-3">
+        
+        <!-- Contenido -->
+        <div class="me-3 flex-grow-1">
+          <div class="d-flex align-items-center mb-1">
+            <span class="me-2 text-muted drag-handle" title="Arrastrar para reordenar">
+              <i class="ri-drag-move-2-line"></i>
+            </span>
+            <span class="fw-semibold">{{ s.nombre }}</span>
+          </div>
+          <div class="text-muted small">
+            {{ s.direccion }}
+            {% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}
+            {% if s.region %} ({{ s.region.nombre }}){% endif %}
+          </div>
+          <div class="text-muted small">
+            {% if s.telefono %}{{ s.telefono }}{% endif %}
+            {% if s.telefono and s.email_contacto %} · {% endif %}
+            {% if s.email_contacto %}{{ s.email_contacto }}{% endif %}
+          </div>
+          <div class="mt-2">
+            {% if s.activo %}
+              <span class="badge bg-success-subtle text-success">
+                <i class="ri-checkbox-circle-line me-1 align-middle"></i> Activa
+              </span>
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary">
+                <i class="ri-close-circle-line me-1 align-middle"></i> Inactiva
+              </span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Acciones -->
+        <div class="suc-actions d-flex flex-column gap-1">
+          <button type="button"
+                  class="btn btn-sm btn-outline-warning text-dark js-edit-suc"
+                  title="Editar"
+                  data-edit-url="{% url 'sucursal_editar' s.id %}"
+                  data-sucursal='{
+                    "id": {{ s.id }},
+                    "cliente": {{ s.cliente_id }},
+                    "nombre": "{{ s.nombre|escapejs }}",
+                    "direccion": "{{ s.direccion|escapejs }}",
+                    "region": "{{ s.region_id|default_if_none:"" }}",
+                    "comuna": "{{ s.comuna_id|default_if_none:"" }}",
+                    "telefono": "{{ s.telefono|default_if_none:""|escapejs }}",
+                    "email_contacto": "{{ s.email_contacto|default_if_none:""|escapejs }}",
+                    "activo": "{{ s.activo|yesno:"1,0" }}"
+                  }'>
+            <i class="ri-pencil-line"></i>
+          </button>
+
+          <form method="post" action="{% url 'sucursal_eliminar' s.id %}" id="del-suc-{{ s.id }}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn btn-sm btn-outline-danger js-del-suc"
+                    data-form-id="del-suc-{{ s.id }}" title="Eliminar">
+              <i class="ri-delete-bin-line"></i>
+            </button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  {% empty %}
+    <div class="text-muted small">No hay sucursales con los filtros actuales.</div>
+  {% endfor %}
+</div>
+
+
+<!-- Modal: Edición rápida de sucursal -->
+<div class="modal fade" id="modalEditSucursal" tabindex="-1" aria-labelledby="modalEditSucursalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditSucursalLabel">
+          <i class="ri-pencil-line text-warning"></i>
+          <span class="fw-semibold">Editar sucursal</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="modal-body">
+        <form id="formEditSucursal" method="post" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+          <input type="hidden" name="cliente_id" id="sucEClienteId"/>
+          <input type="hidden" name="sucursal_id" id="sucEId"/>
+
+          <div class="row g-3">
+            <div class="col-12 col-md-7">
+              <label for="sucENombre" class="form-label small mb-1">Nombre</label>
+              <input name="nombre" id="sucENombre" type="text" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12 col-md-5">
+              <label for="sucEActivo" class="form-label small mb-1 d-block">Estado</label>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" name="activo" id="sucEActivo">
+                <label class="form-check-label" for="sucEActivo">Activa</label>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <label for="sucEDireccion" class="form-label small mb-1">Dirección</label>
+              <input name="direccion" id="sucEDireccion" type="text" class="form-control form-control-sm" required>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="sucERegion" class="form-label small mb-1">Región</label>
+              <select id="sucERegion" name="region" class="form-select form-select-sm">
+                <option value="">—</option>
+                {% for r in regiones %}<option value="{{ r.id }}">{{ r.nombre }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-12 col-md-6">
+              <label for="sucEComuna" class="form-label small mb-1">Comuna</label>
+              <select id="sucEComuna" name="comuna" class="form-select form-select-sm">
+                <option value="">—</option>
+                {% for c in comunas %}<option value="{{ c.id }}" data-region="{{ c.region_id }}">{{ c.nombre }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="sucETelefono" class="form-label small mb-1">Teléfono</label>
+              <input name="telefono" id="sucETelefono" type="text" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-6">
+              <label for="sucEEmail" class="form-label small mb-1">Email contacto</label>
+              <input name="email_contacto" id="sucEEmail" type="email" class="form-control form-control-sm">
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-3">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-warning btn-sm" id="sucESubmit">
+               Guardar cambios
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+        <small class="text-muted"></small>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+<!-- =====================================================
+     Script 1: Drag & Drop de sucursales + eliminación con confirmación
+===================================================== -->
+<script>
+/* =========================================================
+   Sucursales: Drag & Drop + Guardar orden + Eliminar con confirmación
+   Requisitos: SortableJS, Bootstrap (bundle), AlertifyJS (opcional)
+========================================================= */
+(function () {
+  // -------------------------
+  // Helpers
+  // -------------------------
+  const $ = (sel, ctx = document) => ctx.querySelector(sel);
+  const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
+
+  function getCookie(name) {
+    const value = `; ${document.cookie}`;
+    const parts = value.split(`; ${name}=`);
+    if (parts.length === 2) return parts.pop().split(";").shift();
+    return "";
+  }
+
+  function toastSuccess(msg) {
+    if (window.alertify?.success) {
+      alertify.success(msg);
+    } else {
+      // fallback sencillo
+      console.log("✔", msg);
+    }
+  }
+
+  function toastError(msg) {
+    if (window.alertify?.error) {
+      alertify.error(msg);
+    } else {
+      alert(msg);
+    }
+  }
+
+  // -------------------------
+  // Drag & Drop (orden personalizado)
+  // -------------------------
+  const grid = document.getElementById("sucGrid");
+  const btnGuardar = document.getElementById("btnGuardarOrden");
+  const ordenParam = new URLSearchParams(window.location.search).get("o") || "orden";
+  const dragEnabled = ordenParam === "orden";
+
+  if (grid && dragEnabled && window.Sortable) {
+    const sortable = new Sortable(grid, {
+      animation: 150,
+      handle: ".drag-handle",   // sólo arrastrar desde el ícono
+      draggable: ".suc-card",   // tarjetas arrastrables
+      onEnd: () => { btnGuardar?.classList.remove("d-none"); }
+    });
+
+    btnGuardar?.addEventListener("click", async () => {
+      const payload = { orden: [] };
+
+      $$(".suc-card", grid).forEach((el, idx) => {
+        payload.orden.push({ id: Number(el.dataset.id), orden: idx + 1 });
+      });
+
+      // Estado de carga en el botón
+      const originalHTML = btnGuardar.innerHTML;
+      btnGuardar.disabled = true;
+      btnGuardar.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Guardando…`;
+
+      try {
+        const res = await fetch("{% url 'sucursales_reordenar' %}", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken") || ""
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) throw new Error("Error HTTP " + res.status);
+
+        toastSuccess("Orden guardado");
+        btnGuardar.classList.add("d-none");
+      } catch (err) {
+        console.error(err);
+        toastError("No se pudo guardar el orden");
+      } finally {
+        btnGuardar.disabled = false;
+        btnGuardar.innerHTML = originalHTML;
+      }
+    });
+  }
+
+  // -------------------------
+  // Eliminar con confirmación (Alertify → botón Eliminar rojo)
+  // -------------------------
+  document.addEventListener("click", function (e) {
+    const delBtn = e.target.closest(".js-del-suc");
+    if (!delBtn) return;
+    e.preventDefault();
+
+    const formId = delBtn.dataset.formId;
+    const delForm = document.getElementById(formId);
+    if (!delForm) return;
+
+    if (window.alertify?.confirm) {
+      const dlg = alertify
+        .confirm(
+          `<div class="d-flex align-items-start gap-3">
+             <div>
+               <h6 class="mb-1">Eliminar sucursal</h6>
+               <p class="mb-0 text-muted small">Esta acción no se puede deshacer.</p>
+             </div>
+           </div>`,
+          function () { delForm.submit(); },
+          function () {}
+        )
+        .set("title", "Confirmación")
+        .set("reverseButtons", true)
+        .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
+
+      // Aplicar clases Bootstrap a los botones del diálogo
+
+      setTimeout(() => {
+        const ok = document.querySelector(".ajs-ok");
+        const cancel = document.querySelector(".ajs-cancel");
+        if (ok) ok.className = "btn btn-sm btn-danger px-3 me-2 ms-3";
+        if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
+      }, 0);
+    } else {
+      if (confirm("¿Eliminar sucursal?")) delForm.submit();
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest(".js-edit-suc");
+    if (!btn) return;
+
+  });
+})();
+</script>
+
+
+<!-- =====================================================
+     Script 2: Modal de edición rápida de sucursal
+     (vincula Región→Comuna y rellena campos al abrir modal)
+===================================================== -->
+<script>
+(function(){
+  // Vinculador dinámico Región → Comuna
+  function linkRegionComuna(regionSel, comunaSel){
+    function filtrar() {
+      const rid = (regionSel.value || "").toString();
+      comunaSel.querySelectorAll("option").forEach(opt => {
+        if (!opt.value) { opt.hidden = false; return; }
+        const ok = (opt.dataset.region || "") === rid;
+        opt.hidden = (rid && !ok);
+      });
+      const sel = comunaSel.selectedOptions[0];
+      if (sel && sel.hidden) comunaSel.value = "";
+    }
+    if (!regionSel.dataset.linked) {
+      regionSel.addEventListener("change", filtrar);
+      regionSel.dataset.linked = "1";
+      regionSel._filtrarComunas = filtrar;
+    }
+    filtrar();
+  }
+
+  document.addEventListener('DOMContentLoaded', function(){
+    const editModal = document.getElementById('modalEditSucursal');
+    if (!editModal) return;
+
+    // Click en botón editar → rellenar formulario
+    document.addEventListener('click', function(e){
+      const btn = e.target.closest('.js-edit-suc');
+      if (!btn) return;
+
+      const data = JSON.parse(btn.dataset.sucursal);
+      const form = document.getElementById('formEditSucursal');
+
+      // Set action del form al endpoint de edición
+      form.action = btn.dataset.editUrl;
+
+      // Rellenar campos
+      document.getElementById('sucEId').value = data.id || '';
+      document.getElementById('sucEClienteId').value = data.cliente || '';
+      document.getElementById('sucENombre').value = data.nombre || '';
+      document.getElementById('sucEDireccion').value = data.direccion || '';
+      document.getElementById('sucETelefono').value = data.telefono || '';
+      document.getElementById('sucEEmail').value = data.email_contacto || '';
+      document.getElementById('sucEActivo').checked = (data.activo === '1');
+
+      // Región → Comuna
+      const r = document.getElementById('sucERegion');
+      const c = document.getElementById('sucEComuna');
+      if (r && c) {
+        r.value = (data.region || '').toString();
+        linkRegionComuna(r, c);
+        c.value = (data.comuna || '').toString();
+      }
+
+      // Abrir modal de edición
+      const bsModal = bootstrap.Modal.getOrCreateInstance(editModal);
+      bsModal.show();
+    });
+
+    // Al abrir modal: asegurar vínculo Región → Comuna
+    editModal.addEventListener('shown.bs.modal', function(){
+      const r = document.getElementById('sucERegion');
+      const c = document.getElementById('sucEComuna');
+      if (r && c) linkRegionComuna(r, c);
+    });
+  });
+})();
+</script>
+
+<!-- =====================================================
+     Script 3: Autocierre de alertas (mensajes flash)
+===================================================== -->
+<script>
+document.querySelectorAll('#messages .alert').forEach(function (el) {
+  setTimeout(function () {
+    bootstrap.Alert.getOrCreateInstance(el).close();
+  }, 4000); // se cierra solo a los 4s
+});
+</script>
+
+
+{% endblock %}

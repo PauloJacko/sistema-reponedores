@@ -1,0 +1,133 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Reposición #{{ rep.id }} — {{ rep.sucursal.cliente.nombre }}{% endblock %}
+{% load humanize %}
+{% load l10n %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-store-2-line fs-5"></i>
+    <span class="fs-5">Reposición #{{ rep.id }}</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  /* Hover del logout */
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+</style>
+
+<!-- MENSAJES -->
+<div id="messages">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- Resumen de la reposición -->
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <div class="row g-3 small">
+      <div class="col-12 col-md-4">
+        <div><strong>Fecha:</strong> {{ rep.fecha|date:"d/m/Y" }}</div>
+        <div><strong>Reponedor:</strong> {{ rep.reponedor.nombre_completo }}</div>
+      </div>
+      <div class="col-12 col-md-4">
+        <div><strong>Cliente:</strong> {{ rep.sucursal.cliente.nombre }}</div>
+        <div><strong>Sucursal:</strong> {{ rep.sucursal.nombre }}</div>
+      </div>
+      <div class="col-12 col-md-4">
+        <div><strong>Posición:</strong>
+          {% if rep.latitud and rep.longitud %}
+            <a target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ rep.latitud }},{{ rep.longitud }}">
+              {{ rep.latitud }}, {{ rep.longitud }}
+            </a>
+          {% else %}
+            <span class="text-muted">sin geolocalización</span>
+          {% endif %}
+        </div>
+        {% if rep.foto %}
+          <div class="mt-2"><a href="{{ rep.foto.url }}" target="_blank" rel="noopener">Ver foto</a></div>
+        {% endif %}
+      </div>
+    </div>
+    {% if rep.observacion %}
+      <hr>
+      <div class="small"><strong>Observación:</strong> {{ rep.observacion }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Líneas de productos -->
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <h6 class="mb-3">Productos</h6>
+    <div class="table-responsive-sm">
+      <table class="table table-sm align-middle">
+        <thead class="table-light">
+          <tr>
+            <th class="text-muted small">Producto</th>
+            <th class="text-muted small">SKU</th>
+            <th class="text-muted small">Unidad</th>
+            <th class="text-muted small text-end">Cantidad</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for l in lineas %}
+          <tr>
+            <td>{{ l.producto.nombre }}</td>
+            <td>{{ l.producto.sku }}</td>
+            <td>
+              {% if l.producto.unidad %}
+                {{ l.producto.unidad.nombre }} (x{{ l.producto.unidad.cantidad }})
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td class="text-end">{% localize off %}{{ l.cantidad }}{% endlocalize %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="text-center text-muted small py-4">Sin líneas.</td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th colspan="3" class="text-end">Total unidades</th>
+            <th class="text-end">{% localize off %}{{ total_items }}{% endlocalize %}</th>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="text-end mt-3">
+      <a href="{% url 'informes_reponedor' rep.reponedor.id %}" class="btn btn-outline-secondary btn-sm">
+        <i class="ri-arrow-go-back-line"></i> Volver al reponedor
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Autocierre de mensajes
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll('#messages .alert').forEach(function (a) {
+      setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+    });
+  });
+</script>
+{% endblock %}

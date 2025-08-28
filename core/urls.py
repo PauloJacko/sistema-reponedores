@@ -1,0 +1,83 @@
+# core/urls.py
+from django.urls import path
+from django.contrib.auth.views import LogoutView
+from .views_sucursales_admin import sucursales_admin_view, sucursales_reordenar
+from .views import (
+    login_view, router_dashboard,
+    dashboard_superuser, 
+    dashboard_vendedor, dashboard_reponedor, dashboard_operador, usuarios_view, usuario_delete_view, 
+    usuario_edit_view, productos_view, producto_edit_view, producto_delete_view, clientes_view, cliente_crear, 
+    cliente_editar, cliente_eliminar, sucursal_crear, sucursal_editar, sucursal_eliminar, configuracion_view,
+    categoria_create, categoria_update, categoria_delete, unidad_create, unidad_update, unidad_delete,
+    pagos_view, pagos_historial, comision_fija_update, bono_create, bono_delete, bono_update,
+)
+from .views_informes import (informes_view, informes_reponedor_view, informes_reposicion_view,)
+
+urlpatterns = [
+
+    #LOGIN/LOGOUT
+    path("login/",  login_view, name="login"),
+    path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
+    path("router/", router_dashboard, name="router_dashboard"),
+
+    # DASHBOARDS
+    path("dashboard/",        dashboard_superuser, name="dashboard"),
+    path("dashboard/super/",  dashboard_superuser, name="dashboard_superuser"),
+    path("dashboard/vendedor/",  dashboard_vendedor,  name="dashboard_vendedor"),
+    path("dashboard/reponedor/", dashboard_reponedor, name="dashboard_reponedor"),
+    path("dashboard/operador/",  dashboard_operador,  name="dashboard_operador"),
+
+    # USUARIOS
+    path("usuarios/", usuarios_view, name="usuarios"),
+    path('usuarios/<int:pk>/eliminar/', usuario_delete_view, name='usuario_eliminar'),
+    path('usuarios/<int:pk>/editar/', usuario_edit_view, name='usuario_editar'),
+
+    # PRODUCTOS
+    path("productos/", productos_view, name="productos"),
+    path("productos/<int:pk>/editar/", producto_edit_view, name="producto_editar"),
+    path("productos/<int:pk>/eliminar/", producto_delete_view, name="producto_eliminar"),
+
+    # CLIENTES
+    path("clientes/", clientes_view, name="clientes"),
+    path("clientes/crear/", cliente_crear, name="cliente_crear"),
+    path("clientes/<int:pk>/editar/", cliente_editar, name="cliente_editar"),
+    path("clientes/<int:pk>/eliminar/", cliente_eliminar, name="cliente_eliminar"),
+
+    # SUCURSALES
+    path("sucursales/crear/", sucursal_crear, name="sucursal_crear"),
+    path("sucursales/<int:pk>/editar/", sucursal_editar, name="sucursal_editar"),
+    path("sucursales/<int:pk>/eliminar/", sucursal_eliminar, name="sucursal_eliminar"),
+    path("sucursales/admin/", sucursales_admin_view, name="sucursales_admin"),
+    path("sucursales/reordenar/", sucursales_reordenar, name="sucursales_reordenar"),
+
+    #CONFIGURACIÓN
+
+    path("configuracion/", configuracion_view, name="configuracion"),
+
+    # CCATEGORÍAS
+    path("configuracion/categorias/crear/", categoria_create, name="categoria_create"),
+    path("configuracion/categorias/<int:pk>/editar/", categoria_update, name="categoria_update"),
+    path("configuracion/categorias/<int:pk>/eliminar/", categoria_delete, name="categoria_delete"),
+
+    # UNIDADES
+    path("configuracion/unidades/crear/", unidad_create, name="unidad_create"),
+    path("configuracion/unidades/<int:pk>/editar/", unidad_update, name="unidad_update"),
+    path("configuracion/unidades/<int:pk>/eliminar/", unidad_delete, name="unidad_delete"),
+
+    # PAGOS
+
+    path("pagos/", pagos_view, name="pagos"),
+    path("pagos/<int:usuario_id>/historial/", pagos_historial, name="pagos_historial"),
+    path("pagos/comision/actualizar/", comision_fija_update, name="comision_fija_update"),
+    path("pagos/bono/crear/", bono_create, name="bono_create"),
+    path("pagos/bono/<int:pk>/eliminar/", bono_delete, name="bono_delete"),
+    path("pagos/bono/<int:pk>/editar/", bono_update, name="bono_update"),
+
+    # INFORMES
+
+    path("informes/", informes_view, name="informes"),
+    path("informes/reponedor/<int:usuario_id>/", informes_reponedor_view, name="informes_reponedor"),
+    path("informes/reposicion/<int:pk>/", informes_reposicion_view, name="informes_reposicion"),
+
+]
+

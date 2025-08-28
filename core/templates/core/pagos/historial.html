@@ -1,0 +1,280 @@
+{% extends "core/base.html" %}
+{% load static l10n %}
+{% block title %}Historial pagos — {{ usuario.nombre_completo }}{% endblock %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-time-line fs-5"></i>
+    <span class="fs-5">Historial — {{ usuario.nombre_completo }}</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <a href="{% url 'pagos' %}" class="btn btn-sm btn-outline-secondary">
+      <i class="ri-arrow-go-back-line"></i> Volver
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<!-- MENSAJES -->
+<div id="messages">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- Resumen por período (mes/año) -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h6 class="mb-3 d-flex align-items-center gap-2">
+      <i class="ri-bar-chart-2-line text-primary"></i>
+      <span>Resumen mensual</span>
+    </h6>
+
+    <div class="table-responsive-sm">
+      <table class="table table-sm align-middle">
+        <thead class="table-light">
+          <tr>
+            <th class="text-muted small">Período</th>
+            <th class="text-muted small text-end">Comisión</th>
+            <th class="text-muted small text-end">Bonos</th>
+            <th class="text-muted small text-end">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in resumen %}
+          <tr>
+            <td>
+              {% localize off %}{{ row.mes }}-{{ row.anio }}{% endlocalize %}
+            </td>
+            <td class="text-end">${{ row.comision|floatformat:0 }}</td>
+            <td class="text-end">${{ row.bonos|floatformat:0 }}</td>
+            <td class="text-end fw-semibold">${{ row.total|floatformat:0 }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="text-center text-muted small py-4">Sin movimientos.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Filtro de búsqueda por Sucursal o Cliente -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+  <h6 class="mb-0 d-flex align-items-center gap-2">
+    <i class="ri-file-list-3-line text-success"></i>
+    <span>Detalle de bonos</span>
+  </h6>
+
+  <form method="get" class="ms-0" role="search">
+    <div class="position-relative" style="min-width:240px;">
+      <input type="search" name="q" class="form-control form-control-sm pe-4"
+             placeholder="Buscar por sucursal o cliente..."
+             value="{{ f_q }}">
+      <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
+        <i class="ri-search-line text-secondary"></i>
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- Detalle fila a fila -->
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <div class="table-responsive-sm">
+
+      <table class="table table-sm align-middle">
+        <thead class="table-light">
+          <tr>
+            <th class="text-muted small">Período</th>
+            <th class="text-muted small">Sucursal</th>
+            <th class="text-muted small">Cliente</th>
+            <th class="text-muted small">Concepto</th>
+            <th class="text-muted small">Monto</th>
+            <th class="text-muted small">Creado</th>
+            <th class="text-muted small text-end">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bonos %}
+          <tr>
+            <td>{% localize off %}{{ b.mes }}-{{ b.anio }}{% endlocalize %}</td>
+            <td>{{ b.sucursal.nombre }}</td>
+            <td>{{ b.sucursal.cliente.nombre }}</td>
+            <td>{{ b.concepto|default:"—" }}</td>
+            <td>${{ b.monto|floatformat:0 }}</td>
+            <td>{{ b.creado_en|date:"d/m/Y H:i" }}</td>
+            <td class="text-end">
+              <button
+                class="btn btn-outline-warning btn-sm"
+                data-bs-toggle="modal"
+                data-bs-target="#modalBonoEditar"
+                data-id="{{ b.id }}"
+                data-sucursal="{{ b.sucursal.id }}"
+                data-cliente="{{ b.sucursal.cliente.id }}"
+                data-concepto="{{ b.concepto|default_if_none:'' }}"
+                data-monto="{% localize off %}{{ b.monto }}{% endlocalize %}"
+                data-q="{{ f_q }}">
+                <i class="ri-pencil-line"></i>
+              </button>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="text-center text-muted small py-4">Sin resultados.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Editar Bono (Bootstrap-only, minimal) -->
+<div class="modal fade" id="modalBonoEditar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <form method="post" id="formBonoEditar" class="modal-content">
+      {% csrf_token %}
+
+      <div class="modal-header py-2">
+        <h6 class="modal-title d-flex align-items-center gap-2 mb-0">
+          <i class="ri-pencil-line text-warning"></i>
+          <span class="fw-semibold">Editar bono</span>
+        </h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="modal-body py-3">
+        {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
+
+        <div class="d-grid gap-2"><!-- vertical y compacto -->
+
+          <div>
+            <label for="editCliente" class="form-label small mb-1">Cliente</label>
+            <select id="editCliente" class="form-select form-select-sm" aria-describedby="helpCliente">
+              {% for c in clientes %}
+                <option value="{{ c.id }}">{{ c.nombre }}</option>
+              {% endfor %}
+            </select>
+            <div id="helpCliente" class="form-text small text-muted">Filtra la lista de sucursales.</div>
+          </div>
+
+          <div>
+            <label for="editSucursal" class="form-label small mb-1">Sucursal</label>
+            <select name="sucursal" id="editSucursal" class="form-select form-select-sm" required>
+              {% for s in sucursales %}
+                <option value="{{ s.id }}" data-cliente-id="{{ s.cliente.id }}">
+                  {{ s.cliente.nombre }} — {{ s.nombre }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label for="editMonto" class="form-label small mb-1">Monto</label>
+            <input type="number" step="0.01" min="0" class="form-control form-control-sm" name="monto" id="editMonto" required>
+          </div>
+
+          <div>
+            <label for="editConcepto" class="form-label small mb-1">Concepto</label>
+            <input type="text" class="form-control form-control-sm" name="concepto" id="editConcepto" placeholder="Ej: desempeño, meta, etc.">
+          </div>
+
+        </div>
+      </div>
+
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-warning btn-sm">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Editar Bono -->
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const modal = document.getElementById('modalBonoEditar');
+  const form  = document.getElementById('formBonoEditar');
+  const selCliente  = document.getElementById('editCliente');
+  const selSucursal = document.getElementById('editSucursal');
+  const inputMonto  = document.getElementById('editMonto');
+  const inputConcepto = document.getElementById('editConcepto');
+
+  // Filtro de sucursales por cliente
+  function filtrarSucursales(clienteId) {
+    const opts = selSucursal.querySelectorAll('option');
+    let foundAny = false;
+    opts.forEach(opt => {
+      const cid = opt.getAttribute('data-cliente-id');
+      const visible = (!clienteId || cid === String(clienteId));
+      opt.hidden = !visible;
+      // Si quedó oculta la seleccionada, limpiamos selección
+      if (!visible && opt.selected) opt.selected = false;
+      if (visible && !foundAny) { foundAny = true; }
+    });
+    // Si no hay ninguna seleccionada visible, selecciona la primera visible
+    if (!selSucursal.value) {
+      const firstVisible = selSucursal.querySelector('option:not([hidden])');
+      if (firstVisible) firstVisible.selected = true;
+    }
+  }
+
+  // Abrir modal: pre-cargar valores
+  modal.addEventListener('show.bs.modal', function (event) {
+    const btn = event.relatedTarget;
+    if (!btn) return;
+
+    const id        = btn.getAttribute('data-id');
+    const sucursal  = btn.getAttribute('data-sucursal');
+    const cliente   = btn.getAttribute('data-cliente');
+    const monto     = btn.getAttribute('data-monto');
+    const concepto  = btn.getAttribute('data-concepto') || '';
+    const q         = btn.getAttribute('data-q') || '';
+
+    // Action al endpoint /editar/
+    form.action = "{% url 'bono_update' 0 %}".replace("/0/", `/${id}/`);
+
+    // Rellenar inputs
+    inputMonto.value = monto || '';
+    inputConcepto.value = concepto;
+
+    // Cliente y filtro sucursal
+    if (cliente) selCliente.value = cliente;
+    filtrarSucursales(selCliente.value);
+
+    // Seleccionar sucursal actual (si está visible)
+    if (sucursal) {
+      const opt = selSucursal.querySelector(`option[value="${sucursal}"]`);
+      if (opt && !opt.hidden) opt.selected = true;
+    }
+
+    // Refrescar hidden q (por si el estado cambió)
+    const hiddenQ = form.querySelector('input[name="q"]');
+    if (hiddenQ) hiddenQ.value = q;
+  });
+
+  // Cuando cambia cliente: filtra sucursales
+  selCliente.addEventListener('change', function () {
+    filtrarSucursales(this.value);
+  });
+});
+</script>
+
+<!-- Auto Cerrar alertas -->
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll('#messages .alert').forEach(function (a) {
+    setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+  });
+});
+</script>
+
+
+{% endblock %}

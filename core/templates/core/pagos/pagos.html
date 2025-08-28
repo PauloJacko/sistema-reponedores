@@ -1,0 +1,299 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Pagos — COCALÁN{% endblock %}
+{% load l10n %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-money-dollar-circle-line fs-5"></i>
+    <span class="fs-5">Pagos</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+  .btn-filter { background-color: #e7bf7e; color: #1f2937; width: 32px; height: 32px; transition: background-color .2s ease, color .2s ease, box-shadow .2s ease; box-shadow: 0 2px 6px rgba(0,0,0,.08); border: none; }
+  .btn-filter:hover { background-color:#d6aa65; color:#fff; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-filter:focus, .btn-filter.show, .show > .btn-filter { background-color:#e7bf7e!important; color:#1f2937!important; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-aplicar { background-color:#e7b769; color:#1f2937; border:none; transition:background-color .2s ease, color .2s ease, box-shadow .2s ease; }
+  .btn-aplicar:hover { background-color:#d6a455; color:#fff; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-limpiar { border:1px solid #d1d5db; color:#6b7280; background-color:transparent; transition:all .2s ease; }
+  .btn-limpiar:hover { border-color:#b8bfc9; color:#374151; background-color:#f9fafb; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  .btn-bono { background-color:#e7b769; color:#1f2937; border:none; transition:background-color .2s ease, color .2s ease, box-shadow .2s ease; }
+  .btn.btn-bono:hover,
+  .btn.btn-bono:focus { background-color:#d7a54f;  color:#1f2937; box-shadow:0 3px 8px rgba(0,0,0,.12); }
+  .btn.btn-bono:active,
+  .btn.btn-bono.active,
+  .show > .btn.btn-bono.dropdown-toggle { background-color:#c9963a; color:#1f2937;}
+  .filter-menu { background-color:#fff; border:1px solid #e5e7eb; box-shadow:0 6px 18px rgba(0,0,0,.08); border-radius:.5rem; }
+</style>
+
+<!-- MENSAJES -->
+<div id="messages">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  {% endfor %}
+</div>
+
+
+<div class="row g-4">
+
+  <!-- Comisión fija mensual (solo internos) -->
+  <div class="col-12">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <h5 class="mb-1 d-flex align-items-center gap-2">
+              <i class="ri-award-line text-success"></i>
+              <span>Comisión fija mensual</span>
+            </h5>
+            <div class="text-muted small">Se aplica a todos los reponedores con vínculo <strong>interno</strong>.</div>
+          </div>
+          <form method="get" class="d-flex align-items-center gap-2">
+            <label class="small text-muted">Período</label>
+            <input type="month" name="periodo" value="{{ periodo }}" class="form-control form-control-sm">
+            <button class="btn btn-sm btn-outline-secondary">Ir</button>
+          </form>
+        </div>
+        <hr>
+        <form method="post" action="{% url 'comision_fija_update' %}" class="row g-2 align-items-end">
+          {% csrf_token %}
+          <div class="col-auto">
+            <label class="form-label mb-1">Monto mensual</label>
+            {{ form_comision.monto_mensual }}
+          </div>
+          <div class="col-auto">
+            <input type="hidden" name="periodo" value="{{ periodo }}">
+            <button class="btn btn-success">Guardar</button>
+          </div>
+          {% if comision_cfg %}
+            <div class="col-12 small text-muted">
+              Última actualización: {{ comision_cfg.actualizado_en|date:"d/m/Y H:i" }}
+            </div>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Listado de reponedores -->
+  <div class="col-12">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+      <!-- Filtro + buscador (columna fluida) -->
+        <div class="col-12 col-md d-flex flex-wrap align-items-center gap-2 mb-3">
+        <div class="dropdown me-3">
+            <button class="btn btn-sm d-flex align-items-center justify-content-center rounded-circle btn-filter"
+                    id="dropdownFiltros"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
+                    aria-expanded="false"
+                    title="Filtros">
+            <i class="ri-filter-3-line fs-5"></i>
+            </button>
+
+            <div class="dropdown-menu dropdown-menu-end filter-menu p-3" aria-labelledby="dropdownFiltros" style="min-width: 260px;">
+            <form method="get" class="d-flex flex-column gap-2">
+
+                {% if periodo %}<input type="hidden" name="periodo" value="{{ periodo }}">{% endif %}
+                {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
+
+                <div class="d-flex flex-column">
+                <small class="text-muted mb-1">Vínculo</small>
+                <select name="tipo" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    {% for val, lab in tipo_choices %}
+                    <option value="{{ val }}" {% if f_tipo == val %}selected{% endif %}>{{ lab }}</option>
+                    {% endfor %}
+                </select>
+                </div>
+
+                <div class="d-flex flex-column">
+                <small class="text-muted mb-1">Activo</small>
+                <select name="activo" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="1" {% if f_activo == "1" %}selected{% endif %}>Sí</option>
+                    <option value="0" {% if f_activo == "0" %}selected{% endif %}>No</option>
+                </select>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between pt-1 mt-2">
+                <a class="btn btn-sm btn-outline-secondary px-3 btn-limpiar" href="{% url 'pagos' %}?periodo={{ periodo }}">Limpiar</a>
+                <button class="btn btn-sm px-3 btn-aplicar" type="submit">Aplicar</button>
+                </div>
+            </form>
+            </div>
+        </div>
+
+        <!-- Buscador: full width en móvil, compacto en md+ -->
+        <form method="get" class="ms-0 flex-grow-1" role="search">
+            {# Mantener filtros al buscar #}
+            {% if periodo %}<input type="hidden" name="periodo" value="{{ periodo }}">{% endif %}
+            {% if f_tipo %}<input type="hidden" name="tipo" value="{{ f_tipo }}">{% endif %}
+            {% if f_activo %}<input type="hidden" name="activo" value="{{ f_activo }}">{% endif %}
+
+            <div class="position-relative w-100" style="max-width: 20%;">
+            <input type="search" name="q" class="form-control form-control-sm pe-4" placeholder="Buscar reponedor..." value="{{ f_q }}">
+            <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
+                <i class="ri-search-line text-secondary"></i>
+            </button>
+            </div>
+        </form>
+        </div>
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="mb-0 d-flex align-items-center gap-2">
+            <i class="ri-team-line text-warning"></i>
+            <span>
+                Reponedores — Período
+                {% localize off %}{{ mes }}-{{ anio }}{% endlocalize %}
+            </span>
+            </h5>
+
+          <!-- Botón agregar bono (modal) -->
+
+          <button class="btn btn-sm btn-bono" data-bs-toggle="modal" data-bs-target="#modalBonoCrear">
+             Agregar bono
+          </button>
+        </div>
+        <div class="table-responsive-sm">
+          <table class="table table-sm align-middle">
+            <thead class="table-light">
+              <tr>
+                <th class="text-muted small">#</th>
+                <th class="text-muted small">Reponedor</th>
+                <th class="text-muted small">Vínculo</th>
+                <th class="text-muted small text-end">Comisión</th>
+                <th class="text-muted small text-end">Bonos</th>
+                <th class="text-muted small text-end">Total mes</th>
+                <th class="text-muted small text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in filas %}
+              <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>{{ row.usuario.nombre_completo }}</td>
+                <td>
+                  {% if row.usuario.tipo_vinculo == 'interno' %}
+                    <span class="badge text-bg-success-subtle text-success border">Interno</span>
+                  {% else %}
+                    <span class="badge text-bg-secondary-subtle text-secondary border">Externo</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">${{ row.comision|floatformat:0 }}</td>
+                <td class="text-end">${{ row.bonos|floatformat:0 }}</td>
+                <td class="text-end fw-semibold">${{ row.total|floatformat:0 }}</td>
+                <td class="text-end text-nowrap">
+                  <a href="{% url 'pagos_historial' row.usuario.id %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="ri-time-line"></i>
+                  </a>
+                  <button class="btn btn-outline-warning btn-sm text-warning"
+                          data-bs-toggle="modal"
+                          data-bs-target="#modalBonoCrear"
+                          data-usuario="{{ row.usuario.id }}">
+                    <i class="ri-medal-2-line"></i>
+                  </button>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="7" class="text-center text-muted small py-4">No hay reponedores activos.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if filas %}
+        <div class="text-end mt-3">
+          <span class="small text-muted">Período: {{ periodo }}</span>
+        </div>
+        {% endif %}
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Crear Bono -->
+<div class="modal fade" id="modalBonoCrear" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{% url 'bono_create' %}" class="modal-content">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="ri-medal-2-line text-warning me-2"></i>Agregar bono</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        {{ form_bono.periodo }} {# hidden #}
+
+        <div class="mb-3">
+          <label class="form-label">Reponedor</label>
+          {{ form_bono.usuario }}
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Sucursal</label>
+          {{ form_bono.sucursal }}
+          <div class="form-text">Puedes buscar por nombre o cliente en el historial; aquí selecciona la sucursal exacta.</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Monto</label>
+          {{ form_bono.monto }}
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Concepto</label>
+          {{ form_bono.concepto }}
+        </div>
+
+        <div class="form-text">El bono se asignará al período <strong>{{ periodo }}</strong>.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-warning"></i>Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// Preseleccionar usuario al abrir modal desde acción de fila
+document.addEventListener('DOMContentLoaded', function() {
+  const modal = document.getElementById('modalBonoCrear');
+  modal.addEventListener('show.bs.modal', function (event) {
+    const btn = event.relatedTarget;
+    const userId = btn?.getAttribute('data-usuario');
+    if (userId) {
+      const sel = modal.querySelector('select[name="usuario"]');
+      if (sel) sel.value = userId;
+    }
+  });
+});
+
+// Autocierre de mensajes
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll('#messages .alert').forEach(function (a) {
+    setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+  });
+});
+</script>
+
+
+{% endblock %}

@@ -1,0 +1,885 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Clientes — COCALÁN{% endblock %}
+
+{% block topbar %}
+
+
+
+
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-group-line fs-5"></i>
+    <span class="fs-5">Clientes</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+  .btn-filter{width:36px;height:36px;border:1px solid var(--bs-border-color);background:#fff;color:#495057}
+  .btn-filter:hover{background:#f8f9fa}
+  .filter-menu{min-width:280px}
+  .table td .badge{font-weight:500}
+  
+  .btn-filter {
+    background-color: #e7bf7e;
+    color: #1f2937;
+    width: 32px;
+    height: 32px;
+    transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+    box-shadow: 0 2px 6px rgba(0,0,0,.08);
+    border: none;
+  }
+  .btn-filter:hover { background-color:#d6aa65; color:#fff; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-filter:focus, .btn-filter.show, .show > .btn-filter { background-color:#e7bf7e!important; color:#1f2937!important; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-aplicar { background-color:#e7b769; color:#1f2937; border:none; transition:background-color .2s ease, color .2s ease, box-shadow .2s ease; }
+  .btn-aplicar:hover { background-color:#d6a455; color:#fff; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-limpiar { border:1px solid #d1d5db; color:#6b7280; background-color:transparent; transition:all .2s ease; }
+  .btn-limpiar:hover { border-color:#b8bfc9; color:#374151; background-color:#f9fafb; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  .filter-menu { background-color:#fff; border:1px solid #e5e7eb; box-shadow:0 6px 18px rgba(0,0,0,.08); border-radius:.5rem; }
+</style>
+
+<div class="container-fluid py-1">
+
+  {# Mensajes flash #}
+  {% if messages %}
+    <div id="messages" class="mb-3">
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Controles -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-2 align-items-center">
+
+        <!-- Filtro + buscador -->
+        <div class="col-12 col-md d-flex flex-wrap align-items-center gap-2">
+          <!-- Filtros -->
+          <div class="dropdown me-2">
+            <button class="btn btn-sm d-flex align-items-center justify-content-center rounded-circle btn-filter"
+                    id="dropdownFiltros"
+                    data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Filtros">
+              <i class="ri-filter-3-line fs-5"></i>
+            </button>
+
+            <div class="dropdown-menu dropdown-menu-end filter-menu p-3" aria-labelledby="dropdownFiltros">
+              <form method="get" class="d-flex flex-column gap-2">
+                {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
+
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Activo</small>
+                  <select name="activo" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="1" {% if f_activo == "1" %}selected{% endif %}>Sí</option>
+                    <option value="0" {% if f_activo == "0" %}selected{% endif %}>No</option>
+                  </select>
+                </div>
+
+                  <div class="mb-2">
+                    <label class="form-label">Región</label>
+                    <select id="sucRegion" name="region" class="form-select form-select-sm">
+                    <option value="">—</option>
+                    {% for r in regiones %}
+                        <option value="{{ r.id }}">{{ r.nombre }}</option>
+                    {% endfor %}
+                    </select>
+
+                    <label class="form-label mt-2">Comuna</label>
+                    <select id="sucComuna" name="comuna" class="form-select form-select-sm">
+                    <option value="">—</option>
+                    {% for c in comunas %}
+                        <option value="{{ c.id }}" data-region="{{ c.region_id }}">{{ c.nombre }}</option>
+                    {% endfor %}
+                    </select>
+                  </div>
+
+                <div class="d-flex align-items-center justify-content-between pt-1 mt-2">
+                  <a class="btn btn-sm btn-outline-secondary px-3" href="{% url 'clientes' %}">Limpiar</a>
+                  <button class="btn btn-sm px-3 btn-primary" type="submit">Aplicar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Buscador -->
+          <form method="get" class="ms-0 flex-grow-1" role="search">
+            {% if f_activo %}<input type="hidden" name="activo" value="{{ f_activo }}">{% endif %}
+            {% if f_region %}<input type="hidden" name="region" value="{{ f_region }}">{% endif %}
+            {% if f_comuna %}<input type="hidden" name="comuna" value="{{ f_comuna }}">{% endif %}
+
+            <div class="position-relative w-100" style="max-width: 420px;">
+              <input type="search" name="q" class="form-control form-control-sm pe-4"
+                     placeholder="Buscar cliente..." value="{{ f_q }}">
+              <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
+                <i class="ri-search-line text-secondary"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Crear -->
+        <div class="col-12 col-md-auto text-md-end">
+          <button class="btn d-inline-flex align-items-center justify-content-center rounded-circle shadow-sm mt-1 mt-md-0"
+                  type="button"
+                  style="background-color:#e7bf7e; color:#282a42; width:36px; height:36px;"
+                  data-bs-toggle="modal" data-bs-target="#modalCrearCliente"
+                  title="Crear cliente">
+            <i class="ri-user-add-line fs-5"></i>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Listado -->
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+      <h2 class="h6 m-0 d-flex align-items-center gap-2">
+        <i class="ri-store-2-line text-secondary"></i> Clientes
+      </h2>
+      <div class="text-muted small">
+        {{ clientes|length }} resultado{% if clientes|length != 1 %}s{% endif %}
+      </div>
+    </div>
+
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle">
+          <thead class="table-light small">
+            <tr class="text-nowrap">
+              <th>Cliente</th>
+              <th class="d-none d-md-table-cell">Sucursales</th>
+              <th class="d-none d-md-table-cell">Activo</th>
+              <th class="d-none d-lg-table-cell">Creado</th>
+              <th class="d-none d-lg-table-cell">Actualizado</th>
+              <th class="text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for c in clientes %}
+            <tr>
+              <td class="text-truncate" style="max-width: 260px;">
+                {{ c.nombre }}
+              </td>
+
+              <td class="d-none d-md-table-cell">
+                {% with c.sucursales.count as scount %}
+                  {% if scount %}
+                    <span class="badge rounded-pill bg-info-subtle text-info-emphasis">
+                      <i class="ri-home-4-line me-1 align-middle"></i>{{ scount }}
+                    </span>
+                  {% else %}
+                    <span class="text-muted">—</span>
+                  {% endif %}
+                {% endwith %}
+              </td>
+
+              <td class="d-none d-md-table-cell">
+                {% if c.activo %}
+                  <span class="badge rounded-pill bg-success-subtle text-success-emphasis">
+                    <i class="ri-checkbox-circle-line me-1 align-middle"></i>Sí
+                  </span>
+                {% else %}
+                  <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">
+                    <i class="ri-close-circle-line me-1 align-middle"></i>No
+                  </span>
+                {% endif %}
+              </td>
+
+              <td class="d-none d-lg-table-cell text-nowrap">{{ c.creado_en|date:'d/m/Y H:i' }}</td>
+              <td class="d-none d-lg-table-cell text-nowrap">{{ c.actualizado_en|date:'d/m/Y H:i' }}</td>
+
+              <td class="text-end text-nowrap">
+                <div class="dropdown position-static">
+                  <button class="btn btn-sm btn-light border-0 px-2" type="button"
+                          data-bs-toggle="dropdown" aria-expanded="false" title="Acciones">
+                    <i class="ri-more-2-fill"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li>
+                      <button type="button"
+                              class="dropdown-item small d-flex align-items-center gap-2 js-btn-ver"
+                              data-bs-toggle="modal" data-bs-target="#modalVerCliente"
+                              data-id="{{ c.id }}"
+                              data-nombre="{{ c.nombre|escape }}"
+                              data-activo-label="{% if c.activo %}Sí{% else %}No{% endif %}"
+                              data-creado="{{ c.creado_en|date:'d/m/Y H:i' }}"
+                              data-actualizado="{{ c.actualizado_en|date:'d/m/Y H:i' }}"
+                              data-suc-count="{{ c.sucursales.count }}">
+                        <i class="ri-eye-line"></i> Ver
+                      </button>
+                    </li>
+
+                    <li>
+                      <button type="button"
+                              class="dropdown-item small d-flex align-items-center gap-2 js-btn-editar"
+                              data-bs-toggle="modal" data-bs-target="#modalEditarCliente"
+                              data-edit-url="{% url 'cliente_editar' c.id %}"
+                              data-id="{{ c.id }}"
+                              data-nombre="{{ c.nombre|escape }}"
+                              data-activo="{{ c.activo|yesno:'1,0' }}">
+                        <i class="ri-pencil-line"></i> Editar
+                      </button>
+                    </li>
+
+                    <li>
+                      <button type="button"
+                              class="dropdown-item small d-flex align-items-center gap-2 js-btn-sucursales"
+                              data-bs-toggle="modal" data-bs-target="#modalSucursales"
+                              data-id="{{ c.id }}"
+                              data-nombre="{{ c.nombre|escape }}">
+                        <i class="ri-home-6-line"></i> Gestionar sucursales
+                      </button>
+                    </li>
+
+                    <li><hr class="dropdown-divider"></li>
+
+                    <li>
+                      <form method="post" action="{% url 'cliente_eliminar' c.id %}" class="d-inline js-eliminar-cliente-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="dropdown-item small d-flex align-items-center gap-2 text-danger">
+                          <i class="ri-delete-bin-line"></i> Eliminar
+                        </button>
+                      </form>
+                    </li>
+                  </ul>
+                </div>
+              </td>
+            </tr>
+
+            {# Plantilla oculta con listado de sucursales para este cliente (para llenar modal Ver / Gestionar) #}
+            <template id="tpl-suc-{{ c.id }}">
+              {% if c.sucursales.all %}
+                <ul class="list-group list-group-flush small">
+                  {% for s in c.sucursales.all %}
+                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start">
+                      <div class="me-3">
+                        <div class="fw-semibold">{{ s.nombre }}</div>
+                        <div class="text-muted">
+                          {{ s.direccion }}{% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}{% if s.region %}, {{ s.region.codigo }}{% endif %}
+                          {% if s.telefono %} · <i class="ri-phone-line"></i> {{ s.telefono }}{% endif %}
+                          {% if s.email_contacto %} · <i class="ri-mail-line"></i> {{ s.email_contacto }}{% endif %}
+                        </div>
+                      </div>
+                      <div class="text-nowrap">
+                        {% if s.activo %}
+                          <span class="badge rounded-pill bg-success-subtle text-success-emphasis">Activa</span>
+                        {% else %}
+                          <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Inactiva</span>
+                        {% endif %}
+                      </div>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <div class="text-muted">Sin sucursales.</div>
+              {% endif %}
+            </template>
+          {% empty %}
+            <tr>
+              <td colspan="6" class="text-center text-muted">No hay clientes.</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{# ===================== MODALES ===================== #}
+
+<!-- Modal: Crear cliente (versión minimalista) -->
+<div class="modal fade" id="modalCrearCliente" tabindex="-1" aria-labelledby="modalCrearClienteLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalCrearClienteLabel">
+          <i class="ri-user-add-line text-warning"></i>
+          <span class="fw-semibold">Crear cliente</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Form -->
+      <form id="formCrearCliente" method="post" action="{% url 'cliente_crear' %}" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+
+        <!-- Body -->
+        <div class="modal-body py-3">
+          <div class="mb-3">
+            <label for="crearNombre" class="form-label small mb-1">Nombre</label>
+            <input id="crearNombre" name="nombre" type="text" class="form-control" maxlength="100" required>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="activo" id="crearActivo" checked>
+            <label class="form-check-label" for="crearActivo">Activo</label>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning text-dark">
+            Crear
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+<!-- Modal: Ver cliente (2 columnas: datos izquierda / sucursales derecha) -->
+<div class="modal fade" id="modalVerCliente" tabindex="-1" aria-labelledby="modalVerClienteLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalVerClienteLabel">
+          <i class="ri-eye-line text-warning"></i>
+          <span class="fw-semibold">Detalle cliente</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Body -->
+      <div class="modal-body py-3">
+        <div class="row g-4">
+
+          <!-- Columna izquierda: datos -->
+          <div class="col-12 col-lg-6">
+            <div class="mb-3">
+              <small class="text-muted d-block">Nombre</small>
+              <div id="verNombre" class="fw-semibold">—</div>
+            </div>
+
+            <div class="mb-3">
+              <small class="text-muted d-block">Activo</small>
+              <span id="verActivoBadge" class="badge rounded-pill bg-secondary small">
+                <i class="ri-close-circle-line me-1 align-middle"></i>
+                <span id="verActivo">Inactivo</span>
+              </span>
+            </div>
+
+            <div class="mb-3">
+              <small class="text-muted d-block">Creado</small>
+              <div id="verCreado" class="small">—</div>
+            </div>
+
+            <div class="mb-0">
+              <small class="text-muted d-block">Actualizado</small>
+              <div id="verActualizado" class="small">—</div>
+            </div>
+          </div>
+
+          <!-- Columna derecha: sucursales -->
+          <div class="col-12 col-lg-6">
+            <!-- Línea divisoria solo visible en móvil -->
+            <hr class="d-lg-none my-2 text-body-tertiary opacity-25">
+            <div class="mb-2">
+              <small class="text-muted d-block">Sucursales</small>
+            </div>
+
+            <div id="verSucursales" class="small">
+              <!-- Se rellena dinámicamente -->
+              <span class="text-body-secondary">—</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+        <button type="button" class="btn btn-warning text-dark" data-bs-dismiss="modal">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Editar cliente -->
+<div class="modal fade" id="modalEditarCliente" tabindex="-1" aria-labelledby="modalEditarClienteLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditarClienteLabel">
+          <i class="ri-pencil-line text-warning"></i>
+          <span class="fw-semibold">Editar cliente</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Form -->
+      <form id="formEditarCliente" method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+
+        <!-- Body -->
+        <div class="modal-body py-3">
+          <div class="mb-3">
+            <label for="editNombre" class="form-label small mb-1">Nombre</label>
+            <input name="nombre" id="editNombre" type="text" class="form-control" maxlength="100" required>
+          </div>
+
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="activo" id="editActivo">
+            <label class="form-check-label" for="editActivo">Activo</label>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning text-dark">
+            Guardar cambios
+          </button>
+        </div>
+      </form>
+
+    </div>
+  </div>
+</div>
+
+<!-- Modal: SUCURSAL -->
+<div class="modal fade" id="modalSucursales" tabindex="-1" aria-labelledby="modalSucursalesLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalSucursalesLabel">
+          <i class="ri-home-6-line text-warning"></i>
+          <span class="fw-semibold">Sucursales — <span id="sucClienteNombre">—</span></span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="row g-4">
+          <div class="col-12 col-lg-4">
+            <div class="card border-0 shadow-sm">
+              <div class="card-body">
+                <h6 id="sucFormTitulo" class="mb-3">Agregar sucursal</h6>
+                <form id="formSucursal" method="post" novalidate>
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+                  <input type="hidden" name="cliente_id" id="sucClienteId"/>
+                  <input type="hidden" name="sucursal_id" id="sucId"/>
+
+                  <div class="mb-2">
+                    <label for="sucNombre" class="form-label small mb-1">Nombre</label>
+                    <input name="nombre" id="sucNombre" type="text" class="form-control form-control-sm" required>
+                  </div>
+                  <div class="mb-2">
+                    <label for="sucDireccion" class="form-label small mb-1">Dirección</label>
+                    <input name="direccion" id="sucDireccion" type="text" class="form-control form-control-sm" required>
+                  </div>
+
+                  <div class="mb-2">
+                    <label for="sucRegion" class="form-label small mb-1">Región</label>
+                    <select id="sucRegion" name="region" class="form-select form-select-sm">
+                      <option value="">—</option>
+                      {% for r in regiones %}<option value="{{ r.id }}">{{ r.nombre }}</option>{% endfor %}
+                    </select>
+                  </div>
+                  <div class="mb-2">
+                    <label for="sucComuna" class="form-label small mb-1">Comuna</label>
+                    <select id="sucComuna" name="comuna" class="form-select form-select-sm">
+                      <option value="">—</option>
+                      {% for c in comunas %}<option value="{{ c.id }}" data-region="{{ c.region_id }}">{{ c.nombre }}</option>{% endfor %}
+                    </select>
+                  </div>
+
+                  <div class="row g-2">
+                    <div class="col-12 col-md-6">
+                      <label for="sucTelefono" class="form-label small mb-1">Teléfono</label>
+                      <input name="telefono" id="sucTelefono" type="text" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-12 col-md-6">
+                      <label for="sucEmail" class="form-label small mb-1">Email contacto</label>
+                      <input name="email_contacto" id="sucEmail" type="email" class="form-control form-control-sm">
+                    </div>
+                  </div>
+
+                  <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" name="activo" id="sucActivo" checked>
+                    <label class="form-check-label" for="sucActivo">Activa</label>
+                  </div>
+
+                  <div class="d-flex gap-2 mt-3">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="sucCancelarEdicion" hidden>Cancelar</button>
+                    <button type="submit" class="btn btn-warning text-dark btn-sm" id="sucSubmit">
+                      <i class="ri-check-line me-1"></i> Guardar
+                    </button>
+                  </div>
+                </form>
+              </div>              
+            </div>
+          </div>
+          <div class="col-12 col-lg-8">
+           <div class="d-flex justify-content-end">
+            <button type="button" id="btnEditarSucursales" class="btn btn-warning btn-sm text-dark mb-2 me-2">
+              <i class="ri-pencil-line"></i>
+            </button>
+           </div>
+
+            <div id="sucListContainer" class="border rounded-3 p-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <small class="text-muted">Listado de sucursales</small>
+              </div>
+              <div id="sucListContent">
+                {% if sucursales %}
+                  {% for s in sucursales %}
+                  <div class="card border-0 shadow-sm mb-3" data-id="{{ s.id }}">
+                    <div class="card-body d-flex justify-content-between align-items-start">
+                      <div class="me-3 flex-grow-1">
+                        <div class="fw-semibold">{{ s.nombre }}</div>
+                        <div class="text-muted">
+                          {{ s.direccion }}{% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}{% if s.region %} ({{ s.region.nombre }}){% endif %}
+                        </div>
+                        <div class="text-muted small">
+                          {% if s.telefono %}{{ s.telefono }}{% endif %}
+                          {% if s.telefono and s.email_contacto %} · {% endif %}
+                          {% if s.email_contacto %}{{ s.email_contacto }}{% endif %}
+                        </div>
+                        <div class="mt-1">
+                          {% if s.activo %}
+                            <span class="badge rounded-pill bg-success-subtle text-success-emphasis small">
+                              <i class="ri-checkbox-circle-line me-1 align-middle"></i>Activa
+                            </span>
+                          {% else %}
+                            <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis small">
+                              <i class="ri-close-circle-line me-1 align-middle"></i>Inactiva
+                            </span>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  {% endfor %}
+                {% else %}
+                  <div class="small text-muted">Selecciona un cliente…</div>
+                {% endif %}
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- =====================================================
+  CONFIRMACIONES Y JS
+===================================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    // ---------- Alertify: base sin cambiar labels globales ----------
+    if (window.alertify) {
+      alertify.defaults.transition = "zoom";
+      // No tocamos alertify.defaults.glossary.ok / cancel
+      alertify.defaults.theme.cancel = "btn btn-outline-secondary";
+    }
+
+    // ========== VER CLIENTE (poblar modal) ==========
+    document.querySelectorAll(".js-btn-ver").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        document.getElementById("verNombre").textContent = btn.dataset.nombre || "—";
+        document.getElementById("verActivo").textContent = btn.dataset.activoLabel || "—";
+        document.getElementById("verCreado").textContent = btn.dataset.creado || "—";
+        document.getElementById("verActualizado").textContent = btn.dataset.actualizado || "—";
+
+        const tpl = document.getElementById(`tpl-suc-${id}`);
+        const cont = document.getElementById("verSucursales");
+        cont.innerHTML = tpl ? tpl.innerHTML : '<div class="text-muted">Sin sucursales.</div>';
+
+        // Vincular “Gestionar” con el mismo cliente
+        const openSucBtn = document.querySelector(".js-open-suc-desde-ver");
+        if (openSucBtn) {
+          openSucBtn.onclick = () => {
+            const target = document.querySelector(`.js-btn-sucursales[data-id="${id}"]`);
+            if (target) target.click();
+            const verModal = bootstrap.Modal.getInstance(document.getElementById('modalVerCliente'));
+            if (verModal) verModal.hide();
+          };
+        }
+      });
+    });
+
+    // ========== EDITAR CLIENTE ==========
+    const formEditar = document.getElementById("formEditarCliente");
+    document.querySelectorAll(".js-btn-editar").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (!formEditar) return;
+        formEditar.action = btn.dataset.editUrl;
+        document.getElementById("editNombre").value = btn.dataset.nombre || "";
+        document.getElementById("editActivo").checked = (btn.dataset.activo === "1");
+      });
+    });
+
+    // ========== CONFIRMAR ELIMINAR CLIENTE (OK rojo “Eliminar”) ==========
+    document.querySelectorAll(".js-eliminar-cliente-form").forEach(form => {
+      form.addEventListener("submit", function (e) {
+        if (!window.alertify) return;
+        e.preventDefault();
+        const self = this;
+        alertify
+          .confirm(
+            `<div class="d-flex align-items-start gap-3">
+               <div>
+                 <h6 class="mb-1">Eliminar cliente</h6>
+                 <p class="mb-0 text-muted small">
+                   Esta acción no se puede deshacer. Se eliminarán también sus sucursales.
+                 </p>
+               </div>
+             </div>`,
+            function(){ self.submit(); },
+            function(){}
+          )
+          .set("title", "Confirmación")
+          .set("reverseButtons", true)
+          .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
+
+        setTimeout(() => {
+          const ok = document.querySelector(".ajs-ok");
+          const cancel = document.querySelector(".ajs-cancel");
+          if (ok) ok.className = "btn btn-sm btn-danger px-3";
+          if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
+        }, 0);
+      });
+    });
+
+    // ========== SUCURSALES: FILTRO COMUNAS POR REGIÓN ==========
+    const sucRegion = document.getElementById("sucRegion");
+    const sucComuna = document.getElementById("sucComuna");
+    function filtrarComunasPorRegion() {
+      if (!sucRegion || !sucComuna) return;
+      const rid = sucRegion.value || "";
+      const options = sucComuna.querySelectorAll("option");
+      options.forEach(opt => {
+        if (!opt.value) { opt.hidden = false; return; }
+        const belongs = (opt.dataset.region || "") === rid;
+        opt.hidden = (rid && !belongs);
+      });
+      const selected = sucComuna.selectedOptions[0];
+      if (selected && selected.hidden) sucComuna.value = "";
+    }
+    sucRegion?.addEventListener("change", filtrarComunasPorRegion);
+
+    // ========== GESTIONAR SUCURSALES: abrir modal y resetear form ==========
+    const modalSuc = document.getElementById("modalSucursales");
+    const sucClienteNombre = document.getElementById("sucClienteNombre");
+    const sucClienteId = document.getElementById("sucClienteId");
+    const sucListContent = document.getElementById("sucListContent");
+    const sucForm = document.getElementById("formSucursal");
+    const sucId = document.getElementById("sucId");
+    const sucNombre = document.getElementById("sucNombre");
+    const sucDireccion = document.getElementById("sucDireccion");
+    const sucTelefono = document.getElementById("sucTelefono");
+    const sucEmail = document.getElementById("sucEmail");
+    const sucActivo = document.getElementById("sucActivo");
+    const sucFormTitulo = document.getElementById("sucFormTitulo");
+    const sucCancelar = document.getElementById("sucCancelarEdicion");
+    const sucSubmit = document.getElementById("sucSubmit");
+
+    document.querySelectorAll(".js-btn-sucursales").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        const nombre = btn.dataset.nombre;
+        if (sucClienteNombre) sucClienteNombre.textContent = nombre || "—";
+        if (sucClienteId) sucClienteId.value = id || "";
+
+        // Carga listado desde template renderizado
+        const tpl = document.getElementById(`tpl-suc-${id}`);
+        if (sucListContent) {
+          sucListContent.innerHTML = tpl ? tpl.innerHTML : '<div class="text-muted">Sin sucursales.</div>';
+        }
+
+        // Reset form a "crear"
+        sucForm?.reset();
+        if (sucId) sucId.value = "";
+        if (sucFormTitulo) sucFormTitulo.textContent = "Agregar sucursal";
+        if (sucSubmit) sucSubmit.textContent = "Guardar";
+        if (sucCancelar) sucCancelar.hidden = true;
+        if (sucForm) sucForm.action = "{% url 'sucursal_crear' %}";
+      });
+    });
+
+    // Delegación: editar sucursal desde listado
+    sucListContent?.addEventListener("click", function(e){
+      const editBtn = e.target.closest(".js-edit-suc");
+      if (!editBtn || !sucForm) return;
+
+      const data = JSON.parse(editBtn.dataset.sucursal || "{}");
+
+      sucForm.action = editBtn.dataset.editUrl || sucForm.action;
+      sucId && (sucId.value = data.id || "");
+      sucNombre && (sucNombre.value = data.nombre || "");
+      sucDireccion && (sucDireccion.value = data.direccion || "");
+      sucTelefono && (sucTelefono.value = data.telefono || "");
+      sucEmail && (sucEmail.value = data.email_contacto || "");
+      sucActivo && (sucActivo.checked = (data.activo === "1"));
+
+      // Región/Comuna
+      if (sucRegion && sucComuna) {
+        sucRegion.value = (data.region || "").toString();
+        filtrarComunasPorRegion();
+        sucComuna.value = (data.comuna || "").toString();
+      }
+
+      if (sucFormTitulo) sucFormTitulo.textContent = "Editar sucursal";
+      if (sucSubmit) sucSubmit.textContent = "Guardar cambios";
+      if (sucCancelar) sucCancelar.hidden = false;
+    });
+
+    // Cancelar edición sucursal
+    sucCancelar?.addEventListener("click", ()=>{
+      sucForm?.reset();
+      if (sucId) sucId.value = "";
+      if (sucFormTitulo) sucFormTitulo.textContent = "Agregar sucursal";
+      if (sucSubmit) sucSubmit.textContent = "Guardar";
+      if (sucCancelar) sucCancelar.hidden = true;
+      if (sucForm) sucForm.action = "{% url 'sucursal_crear' %}";
+    });
+
+    // Confirmar eliminar sucursal (delegación)
+    sucListContent?.addEventListener("click", function(e){
+      const delBtn = e.target.closest(".js-del-suc");
+      if (!delBtn || !window.alertify) return;
+      e.preventDefault();
+      const form = document.getElementById(delBtn.dataset.formId);
+      alertify
+        .confirm(
+          `<div class="d-flex align-items-start gap-3">
+             <div>
+               <h6 class="mb-1">Eliminar sucursal</h6>
+               <p class="mb-0 text-muted small">Esta acción no se puede deshacer.</p>
+             </div>
+           </div>`,
+          function(){ form && form.submit(); },
+          function(){}
+        )
+        .set("title", "Confirmación")
+        .set("reverseButtons", true)
+        .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
+
+      setTimeout(() => {
+        const ok = document.querySelector(".ajs-ok");
+        const cancel = document.querySelector(".ajs-cancel");
+        if (ok) ok.className = "btn btn-sm btn-danger px-3";
+        if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
+      }, 0);
+    });
+
+  });
+</script>
+
+
+<!-- =====================================================
+  Autocierre de mensajes (4s)
+===================================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll('#messages .alert').forEach(function (a) {
+      setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+    });
+  });
+</script>
+
+<!-- =====================================================
+  Vínculo Región → Comuna al abrir modal de Sucursales
+===================================================== -->
+<script>
+(function(){
+  function linkRegionComuna(regionSel, comunaSel){
+    if (!regionSel || !comunaSel) return;
+
+    if (regionSel.dataset.linked === "1") {
+      filtrar();
+      return;
+    }
+
+    function filtrar() {
+      const rid = (regionSel.value || "").toString();
+      const opts = comunaSel.querySelectorAll("option");
+      opts.forEach(opt => {
+        if (!opt.value) { opt.hidden = false; return; }
+        const belongs = (opt.dataset.region || "") === rid;
+        opt.hidden = (rid && !belongs);
+      });
+      const sel = comunaSel.selectedOptions[0];
+      if (sel && sel.hidden) comunaSel.value = "";
+    }
+
+    regionSel.addEventListener("change", filtrar);
+    regionSel.dataset.linked = "1";
+    regionSel._filtrarComunas = filtrar;
+    filtrar();
+  }
+
+  document.addEventListener("DOMContentLoaded", function(){
+    const modal = document.getElementById("modalSucursales");
+    if (!modal) return;
+
+    modal.addEventListener("shown.bs.modal", function (){
+      const regionSel = modal.querySelector("#sucRegion");
+      const comunaSel = modal.querySelector("#sucComuna");
+      linkRegionComuna(regionSel, comunaSel);
+    });
+  });
+})();
+</script>
+
+<!-- =====================================================
+  Botón “Editar Sucursales” (abre vista admin)
+===================================================== -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const btn = document.getElementById("btnEditarSucursales");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    const cliId = document.getElementById("sucClienteId")?.value || "";
+    const base = "{% url 'sucursales_admin' %}";
+    const url = cliId ? `${base}?cliente=${encodeURIComponent(cliId)}` : base;
+    window.location.href = url;
+  });
+});
+</script>
+
+
+{% endblock %}

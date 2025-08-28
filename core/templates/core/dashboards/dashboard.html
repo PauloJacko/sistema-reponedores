@@ -1,0 +1,332 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Dashboard — COCALÁN{% endblock %}
+
+{# Topbar específica del Dashboard #}
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-layout-grid-line fs-5"></i>
+    <span class="fs-5">Panel de Control</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<style>
+  /* Logout hover acorde */
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+
+  /* KPIs: tarjeta limpia con acento sutil */
+  .kpi-card { border:0; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+  .kpi-title { color:#6b7280; } /* gris medio */
+  .kpi-value { font-weight:700; }
+
+  /* Encabezados de tablas */
+  .card .card-header { border:0; background:#fff; }
+  .table thead th { color:#676b7b; }
+
+  /* Badges/empty states */
+  .empty-muted { color:#6b7280; }
+
+  /* Botones "próximamente" */
+  .btn-ghost { border:1px solid #d1d5db; color:#6b7280; background:transparent; }
+  .btn-ghost:disabled { opacity:.8; }
+
+  /* Acentos dorados reutilizables */
+  .accent-dot { width:8px; height:8px; background:#e7bf7e; border-radius:20%; display:inline-block; }
+</style>
+
+<div class="container-fluid">
+
+  {# Mensajes (opcional). Si no usas mensajes aquí, puedes quitar todo este bloque #}
+  {% if messages %}
+    <div id="messages" class="mb-3">
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+      {% endfor %}
+    </div>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        document.querySelectorAll('#messages .alert').forEach(function (a) {
+          setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+        });
+      });
+    </script>
+  {% endif %}
+
+  <!-- KPIs -->
+  <div class="row g-3 mb-4 row-cols-2 row-cols-md-3 row-cols-lg-5 mt-5">
+    <div class="col">
+      <div class="card kpi-card h-100">
+        <div class="card-body text-center">
+          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
+            <span class="accent-dot"></span><i class="ri-archive-2-line"></i><span>Productos</span>
+          </div>
+          <div class="fs-4 kpi-value">{{ kpis.productos }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card kpi-card h-100">
+        <div class="card-body text-center">
+          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
+            <span class="accent-dot"></span><i class="ri-user-3-line"></i><span>Clientes</span>
+          </div>
+          <div class="fs-4 kpi-value">{{ kpis.clientes }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card kpi-card h-100">
+        <div class="card-body text-center">
+          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
+            <span class="accent-dot"></span><i class="ri-store-2-line"></i><span>Sucursales</span>
+          </div>
+          <div class="fs-4 kpi-value">{{ kpis.sucursales }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card kpi-card h-100">
+        <div class="card-body text-center">
+          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
+            <span class="accent-dot"></span><i class="ri-refresh-line"></i><span>Reposiciones</span>
+          </div>
+          <div class="fs-4 kpi-value">{{ kpis.repos }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card kpi-card h-100">
+        <div class="card-body text-center">
+          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
+            <span class="accent-dot"></span><i class="ri-team-line"></i><span>Usuarios</span>
+          </div>
+          <div class="fs-4 kpi-value">{{ kpis.usuarios }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grillas -->
+  <div class="row g-4">
+    <!-- Reposiciones recientes -->
+    <div class="col-12 col-xl-7">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header d-flex align-items-center justify-content-between pt-3 pb-0">
+          <h2 class="h6 m-0 d-flex align-items-center gap-2">
+            <i class="ri-time-line text-secondary"></i> Reposiciones recientes
+          </h2>
+        </div>
+        <div class="card-body">
+          {% if repos_recientes %}
+            <div class="table-responsive">
+              <table class="table table-sm table-striped table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr class="text-nowrap">
+                    <th>Fecha</th>
+                    <th>Cliente</th>
+                    <th>Sucursal</th>
+                    <th>Reponedor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for r in repos_recientes %}
+                  <tr>
+                    <td class="text-nowrap">{{ r.fecha|date:"d/m/Y" }}</td>
+                    <td class="text-truncate" style="max-width: 180px;">{{ r.cliente.nombre }}</td>
+                    <td class="text-truncate" style="max-width: 160px;">{{ r.sucursal.nombre }}</td>
+                    <td class="text-truncate" style="max-width: 160px;">{{ r.reponedor.nombre }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-muted d-flex align-items-center gap-2">
+              <i class="ri-information-line"></i> Sin reposiciones recientes.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Stock bajo -->
+    <div class="col-12 col-xl-5">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header pt-3 pb-0">
+          <h2 class="h6 m-0 d-flex align-items-center gap-2">
+            <i class="ri-alert-line text-secondary"></i> Stock bajo
+          </h2>
+        </div>
+        <div class="card-body">
+          {% if low_stock %}
+            <div class="table-responsive">
+              <table class="table table-sm table-striped table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr class="text-nowrap">
+                    <th>Producto</th>
+                    <th class="text-center">Stock</th>
+                    <th class="text-center">Mín.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for p in low_stock %}
+                  <tr>
+                    <td class="text-truncate" style="max-width: 220px;">{{ p.nombre }}</td>
+                    <td class="text-center">{{ p.stock }}</td>
+                    <td class="text-center">{{ p.stock_minimo }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-muted d-flex align-items-center gap-2">
+              <i class="ri-checkbox-circle-line"></i> No hay productos bajo mínimo.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Clientes recientes -->
+    <div class="col-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header pt-3 pb-0">
+          <h2 class="h6 m-0 d-flex align-items-center gap-2">
+            <i class="ri-user-smile-line text-secondary"></i> Clientes recientes
+          </h2>
+        </div>
+        <div class="card-body">
+          {% if clientes_recientes %}
+            <div class="table-responsive">
+              <table class="table table-sm table-striped table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr class="text-nowrap">
+                    <th>Nombre</th>
+                    <th>RUT</th>
+                    <th>Correo</th>
+                    <th>Teléfono</th>
+                    <th>Comuna</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for c in clientes_recientes %}
+                  <tr>
+                    <td class="text-truncate" style="max-width: 220px;">{{ c.nombre }}</td>
+                    <td class="text-nowrap">{{ c.rut }}</td>
+                    <td class="text-truncate" style="max-width: 220px;">{{ c.correo|default:"—" }}</td>
+                    <td class="text-nowrap">{{ c.telefono|default:"—" }}</td>
+                    <td class="text-truncate" style="max-width: 180px;">{{ c.comuna.nombre|default:"—" }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-muted d-flex align-items-center gap-2">
+              <i class="ri-information-line"></i> Sin clientes recientes.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Accesos rápidos -->
+  <div class="row g-3 mt-4 row-cols-1 row-cols-md-2 row-cols-xl-4">
+    <div class="col">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <i class="ri-settings-3-line text-secondary"></i>
+            <h3 class="h6 m-0">Django Admin</h3>
+          </div>
+          <p class="text-muted small mb-3">Gestión completa del sitio, permisos y modelos.</p>
+          <span class="btn btn-sm btn-ghost" aria-disabled="true" disabled>Próximamente</span>
+          {# <a class="btn btn-sm btn-primary" href="{% url 'admin:index' %}">Abrir</a> #}
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <i class="ri-bar-chart-2-line text-secondary"></i>
+            <h3 class="h6 m-0">Reportes</h3>
+          </div>
+          <p class="text-muted small mb-3">Indicadores operativos y ventas.</p>
+          <span class="btn btn-sm btn-ghost" aria-disabled="true" disabled>Próximamente</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="col d-none d-xl-block">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body d-flex align-items-center justify-content-center text-muted">
+          <span class="small">—</span>
+        </div>
+      </div>
+    </div>
+    <div class="col d-none d-xl-block">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body d-flex align-items-center justify-content-center text-muted">
+          <span class="small">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- CONFIRMACIÓN LOGOUT -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.alertify) return;
+    alertify.defaults.transition = "zoom";
+    alertify.defaults.theme.ok = "btn btn-danger";
+    alertify.defaults.theme.cancel = "btn btn-outline-secondary";
+    alertify.defaults.glossary.ok = "Sí, salir";
+    alertify.defaults.glossary.cancel = "Cancelar";
+
+    const logoutBtn = document.getElementById("logout-btn");
+    if (!logoutBtn) return;
+
+    logoutBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      const href = this.getAttribute("href");
+      alertify
+        .confirm(
+          `<div class="d-flex align-items-start gap-3">
+            <div>
+              <h6 class="mb-1">Cerrar sesión</h6>
+              <p class="mb-0 text-muted small">Estás a punto de salir de tu cuenta. ¿Deseas continuar?</p>
+            </div>
+          </div>`,
+          function(){ window.location.href = href; },
+          function(){}
+        )
+        .set("title","Confirmación")
+        .set("reverseButtons", true);
+    });
+  });
+</script>
+
+{% endblock %}

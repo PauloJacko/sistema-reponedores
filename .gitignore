@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+
+# Venv
+.venv/
+
+# Django
+/media/
+
+# VSCode
+.vscode/
+
+# Entorno
+.env

@@ -1,0 +1,209 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Informes — COCALÁN{% endblock %}
+{% load humanize %}
+{% load l10n %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-file-list-line fs-5"></i>
+    <span class="fs-5">Informes</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  /* Hover del logout */
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+</style>
+
+<!-- MENSAJES -->
+<div id="messages">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- ====== Filtros (rango fechas, vínculo) + buscador ====== -->
+<div class="card border-0 shadow-sm mb-3 mt-4">
+  <div class="card-body">
+    <div class="row g-3 align-items-end">
+
+      <!-- Rango de fechas -->
+      <div class="col-12 col-md-6 col-lg-4">
+        <label class="form-label small text-muted mb-1">Rango de fechas</label>
+        <div class="row g-2">
+          <div class="col">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text"><i class="ri-calendar-line"></i></span>
+              <input type="date" name="desde" value="{{ desde|date:'Y-m-d' }}" form="filtrosForm" class="form-control">
+            </div>
+          </div>
+          <div class="col">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text"><i class="ri-calendar-event-line"></i></span>
+              <input type="date" name="hasta" value="{{ hasta|date:'Y-m-d' }}" form="filtrosForm" class="form-control">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vínculo -->
+      <div class="col-12 col-md-6 col-lg-3">
+        <form id="filtrosForm" method="get"></form>
+        <label class="form-label small text-muted mb-1">Vínculo</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="ri-user-settings-line"></i></span>
+          <select name="tipo" class="form-select" form="filtrosForm">
+            <option value="">Todos</option>
+            {% for val, lab in tipo_choices %}
+              <option value="{{ val }}" {% if f_tipo == val %}selected{% endif %}>{{ lab }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Acciones de filtros -->
+      <div class="col-12 col-lg-2 d-flex gap-2">
+        {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}" form="filtrosForm">{% endif %}
+        <button class="btn btn-sm btn-outline-secondary w-100" form="filtrosForm">
+          <i class="ri-filter-3-line me-1"></i> Aplicar
+        </button>
+            <a class="btn btn-sm btn-outline-secondary w-100" href="{% url 'informes' %}">
+            Limpiar
+            </a>
+      </div>
+
+      <!-- Buscador -->
+      <div class="col-12 col-lg-3">
+        <form method="get" class="w-100" role="search">
+          {% if desde %}<input type="hidden" name="desde" value="{{ desde|date:'Y-m-d' }}">{% endif %}
+          {% if hasta %}<input type="hidden" name="hasta" value="{{ hasta|date:'Y-m-d' }}">{% endif %}
+          {% if f_tipo %}<input type="hidden" name="tipo" value="{{ f_tipo }}">{% endif %}
+          <label class="form-label small text-muted mb-1">Buscar reponedor</label>
+          <div class="input-group input-group-sm">
+            <input type="search" name="q" class="form-control" placeholder="Nombre, apellido o correo" value="{{ f_q }}">
+            <button type="submit" class="btn btn-outline-secondary">
+              <i class="ri-search-line"></i>
+            </button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-3 small">
+  <span class="badge rounded-pill bg-light text-secondary border">
+    <i class="ri-time-line me-1"></i>
+    Rango: {% localize off %}{{ desde|date:"d/m/Y" }} — {{ hasta|date:"d/m/Y" }}{% endlocalize %}
+  </span>
+  <span class="badge rounded-pill bg-light text-secondary border">
+    <i class="ri-user-3-line me-1"></i>
+    Reponedores: {{ reponedores|length }}
+  </span>
+  {% if f_tipo %}
+  <span class="badge rounded-pill bg-light text-secondary border">
+    <i class="ri-filter-line me-1"></i>
+    Vínculo: {{ f_tipo|title }}
+  </span>
+  {% endif %}
+  {% if f_q %}
+  <span class="badge rounded-pill bg-light text-secondary border">
+    <i class="ri-search-line me-1"></i>
+    Búsqueda: “{{ f_q }}”
+  </span>
+  {% endif %}
+</div>
+
+<!-- ====== Tabla reponedores ====== -->
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead class="table-light align-middle">
+          <tr>
+            <th class="text-muted small">#</th>
+            <th class="text-muted small">Reponedor</th>
+            <th class="text-muted small">Vínculo</th>
+            <th class="text-muted small text-end">Reposiciones</th>
+            <th class="text-muted small text-end d-none d-md-table-cell">Unidades</th>
+            <th class="text-muted small d-none d-sm-table-cell">Última</th>
+            <th class="text-muted small text-end">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in reponedores %}
+          <tr>
+            <td class="text-secondary">{{ forloop.counter }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <i class="ri-user-3-line text-secondary"></i>
+                <span>{{ u.nombre_completo }}</span>
+              </div>
+            </td>
+            <td>
+              {% if u.tipo_vinculo == 'interno' %}
+                <span class="badge text-bg-success-subtle text-success border">Interno</span>
+              {% else %}
+                <span class="badge text-bg-secondary-subtle text-secondary border">Externo</span>
+              {% endif %}
+            </td>
+            <td class="text-end fw-semibold">{{ u.total_repos|default:"0" }}</td>
+            <td class="text-end d-none d-md-table-cell">{{ u.total_items|default:"0" }}</td>
+            <td class="d-none d-sm-table-cell">
+              {% if u.ult_fecha %}
+                <span class="badge rounded-pill text-bg-light border">
+                  <i class="ri-calendar-check-line me-1"></i>{{ u.ult_fecha|date:"d/m/Y" }}
+                </span>
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <a href="{% url 'informes_reponedor' u.id %}?desde={{ desde|date:'Y-m-d' }}&hasta={{ hasta|date:'Y-m-d' }}"
+                 class="btn btn-outline-secondary btn-sm">
+                <i class="ri-eye-line"></i>
+              </a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center text-muted small py-4">
+              <i class="ri-information-line me-1"></i> Sin resultados.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+
+<script>
+  // Autocierre de mensajes
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll('#messages .alert').forEach(function (a) {
+      setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+    });
+  });
+</script>
+{% endblock %}
+

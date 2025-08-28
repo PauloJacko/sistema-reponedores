@@ -1,0 +1,791 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Productos — COCALÁN{% endblock %}
+{% load humanize %}
+{% load l10n %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-function-line fs-5"></i>
+    <span class="fs-5">Productos</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'logout' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<style>
+  /* Hover del logout */
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+  .btn-filter{background-color:#e7bf7e;color:#1f2937;width:32px;height:32px;border:none;box-shadow:0 2px 6px rgba(0,0,0,.08);transition:.2s}
+  .btn-filter:hover{background-color:#d6aa65;color:#fff;box-shadow:0 4px 10px rgba(0,0,0,.12)}
+  .btn-filter.show,.show>.btn-filter{background-color:#e7bf7e!important;color:#1f2937!important}
+  .filter-menu{background:#fff;border:1px solid #e5e7eb;box-shadow:0 6px 18px rgba(0,0,0,.08);border-radius:.5rem}
+  .btn-aplicar{background-color:#e7b769;color:#1f2937;border:none}
+  .btn-aplicar:hover{background-color:#d6a455;color:#fff}
+  .badge-soft{--bs-bg-opacity:.3}
+</style>
+
+<div class="container-fluid py-1">
+
+  {# Mensajes flash #}
+  {% if messages %}
+    <div id="messages" class="mb-3">
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Controles -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-2 align-items-center">
+
+        <!-- Filtros + Buscador -->
+        <div class="col-12 col-md d-flex flex-wrap align-items-center gap-2">
+
+          <!-- Filtros (dropdown) -->
+          <div class="dropdown me-2">
+            <button class="btn btn-sm d-flex align-items-center justify-content-center rounded-circle btn-filter"
+                    id="dropdownFiltros"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
+                    aria-expanded="false"
+                    title="Filtros">
+              <i class="ri-filter-3-line fs-5"></i>
+            </button>
+
+            <div class="dropdown-menu dropdown-menu-end filter-menu p-3" aria-labelledby="dropdownFiltros" style="min-width: 280px;">
+              <form method="get" class="d-flex flex-column gap-2">
+                {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
+
+                <!-- Categoría -->
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Categoría</small>
+                  <select name="categoria" class="form-select form-select-sm">
+                    <option value="">Todas</option>
+                    {% for c in categorias %}
+                      <option value="{{ c.id }}" {% if f_categoria|stringformat:"s" == c.id|stringformat:"s" %}selected{% endif %}>
+                        {{ c.nombre }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Estado activo -->
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Activo</small>
+                  <select name="activo" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="1" {% if f_activo == "1" %}selected{% endif %}>Sí</option>
+                    <option value="0" {% if f_activo == "0" %}selected{% endif %}>No</option>
+                  </select>
+                </div>
+
+                <!-- Nivel de stock -->
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Nivel de stock</small>
+                  <select name="stock" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="sin"   {% if f_stock == "sin" %}selected{% endif %}>Sin stock</option>
+                    <option value="bajo"  {% if f_stock == "bajo" %}selected{% endif %}>Bajo (menor a mín.)</option>
+                    <option value="entre" {% if f_stock == "entre" %}selected{% endif %}>Entre mín. y máx.</option>
+                    <option value="sobre" {% if f_stock == "sobre" %}selected{% endif %}>Sobre máximo</option>
+                  </select>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between pt-1 mt-2">
+                  <a class="btn btn-sm btn-outline-secondary px-3" href="{% url 'productos' %}">Limpiar</a>
+                  <button class="btn btn-sm px-3 btn-aplicar" type="submit">Aplicar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Buscador -->
+          <form method="get" class="flex-grow-1" role="search">
+            {% if f_categoria %}<input type="hidden" name="categoria" value="{{ f_categoria }}">{% endif %}
+            {% if f_activo %}<input type="hidden" name="activo" value="{{ f_activo }}">{% endif %}
+            {% if f_stock %}<input type="hidden" name="stock" value="{{ f_stock }}">{% endif %}
+
+            <div class="position-relative" style="max-width: 280px; width: 100%;">
+              <input type="search" name="q" class="form-control form-control-sm pe-4"
+                     placeholder="Buscar por nombre o SKU..." value="{{ f_q }}">
+              <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
+                <i class="ri-search-line text-secondary"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Crear producto -->
+        <div class="col-12 col-md-auto text-md-end">
+          <button class="btn d-inline-flex align-items-center justify-content-center rounded-circle shadow-sm mt-1 mt-md-0"
+                  type="button"
+                  style="background-color:#e7bf7e; color:#282a42; width:36px; height:36px;"
+                  data-bs-toggle="modal" data-bs-target="#modalCrearProducto"
+                  title="Crear producto">
+            <i class="ri-add-line fs-5"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Listado -->
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+      <h2 class="h6 m-0 d-flex align-items-center gap-2">
+        <i class="ri-function-line text-secondary"></i> Productos
+      </h2>
+      <div class="text-muted small">
+        {{ productos|length }} resultado{% if productos|length != 1 %}s{% endif %}
+      </div>
+    </div>
+
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle">
+          <thead class="table-light small">
+            <tr class="text-nowrap">
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th class="d-none d-lg-table-cell">Costo unitario</th>
+              <th>Precio unitario</th>
+              <th class="d-none d-lg-table-cell">Unidad</th>
+              <th>Stock</th>
+              <th class="d-none d-lg-table-cell">Activo</th>
+              <th class="text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in productos %}
+            <tr>
+              <td class="text-truncate" style="max-width: 260px;">
+                <div class="d-flex align-items-center gap-2">
+                  {% if p.imagen %}
+                    <img src="{{ p.imagen.url }}" alt="img" class="rounded" style="width:28px;height:28px;object-fit:cover;">
+                  {% else %}
+                    <div class="rounded bg-body-tertiary d-flex align-items-center justify-content-center"
+                         style="width:28px;height:28px;">
+                      <i class="ri-image-line text-secondary"></i>
+                    </div>
+                  {% endif %}
+                  <div class="lh-sm">
+                    <div class="fw-semibold">{{ p.nombre }}</div>
+                  </div>
+                </div>
+              </td>
+
+              <td class="text-truncate" style="max-width: 160px;">{{ p.categoria.nombre|default:"—" }}</td>
+
+              <td class="d-none d-lg-table-cell">
+                ${{ p.costo|floatformat:0|intcomma:True }}
+              </td>
+
+              <td>
+                {% if p.precio is not None %}
+                  ${{ p.precio|floatformat:0|intcomma:True }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+
+              <td class="d-none d-lg-table-cell text-truncate" style="max-width:160px;">
+                {% if p.unidad %}{{ p.unidad.nombre }} (x{{ p.unidad.cantidad }}){% else %}—{% endif %}
+              </td>
+
+              <td>
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">
+                  {{ p.stock }}
+                </span>
+                <span class="small text-muted d-none d-lg-inline"> mín {{ p.stock_minimo }} / máx {{ p.stock_maximo }}</span>
+              </td>
+
+              <td class="d-none d-lg-table-cell">
+                {% if p.activo %}
+                  <span class="badge rounded-pill bg-success-subtle text-success-emphasis">
+                    <i class="ri-checkbox-circle-line me-1 align-middle"></i>Sí
+                  </span>
+                {% else %}
+                  <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">
+                    <i class="ri-close-circle-line me-1 align-middle"></i>No
+                  </span>
+                {% endif %}
+              </td>
+
+              <!-- Acciones -->
+              <td class="text-end text-nowrap">
+                <div class="dropdown position-static">
+                  <button class="btn btn-sm btn-light border-0 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Acciones">
+                    <i class="ri-more-2-fill"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li>
+                      <button
+                        type="button"
+                        class="dropdown-item small d-flex align-items-center gap-2"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalVerProducto"
+                        title="Ver"
+                        data-id="{{ p.id }}"
+                        data-nombre="{{ p.nombre|escape }}"
+                        data-sku="{{ p.sku|escape }}"
+                        data-categoria="{{ p.categoria.nombre|default:'—'|escape }}"
+                        data-costo="{{ p.costo|floatformat:0|intcomma }}"
+                        data-precio="{% if p.precio is not None %}{{ p.precio|floatformat:0|intcomma }}{% endif %}"
+                        data-stock="{{ p.stock }}"
+                        data-min="{{ p.stock_minimo }}"
+                        data-max="{{ p.stock_maximo }}"
+                        data-unidad-label="{% if p.unidad %}{{ p.unidad.nombre|escape }} (x{{ p.unidad.cantidad }}){% else %}—{% endif %}"
+                        data-activo-label="{% if p.activo %}Sí{% else %}No{% endif %}"
+                        data-descripcion="{{ p.descripcion|default:''|escape }}"
+                        data-foto="{% if p.imagen %}{{ p.imagen.url }}{% endif %}"
+                      >
+                        <i class="ri-eye-line"></i> Ver
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        class="dropdown-item small d-flex align-items-center gap-2"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalEditarProducto"
+                        title="Editar"
+                        data-edit-url="{% url 'producto_editar' p.id %}"
+                        data-id="{{ p.id }}"
+                        data-nombre="{{ p.nombre|default:''|escape }}"
+                        data-sku="{{ p.sku|default:''|escape }}"
+                        data-categoria-id="{{ p.categoria_id|default:'' }}"
+                        data-costo="{{ p.costo|unlocalize }}"
+                        data-precio="{{ p.precio|default_if_none:''|unlocalize }}"
+                        data-stock="{{ p.stock|unlocalize }}"
+                        data-min="{{ p.stock_minimo|unlocalize }}"
+                        data-max="{{ p.stock_maximo|unlocalize }}"
+                        data-unidad-id="{{ p.unidad_id|default:'' }}"
+                        data-activo="{{ p.activo|yesno:'1,0' }}"
+                        data-descripcion="{{ p.descripcion|default:''|escape }}"
+                        data-foto="{% if p.imagen %}{{ p.imagen.url|escape }}{% endif %}"
+                      >
+                        <i class="ri-pencil-line"></i> Editar
+                      </button>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                      <form method="post"
+                            action="{% url 'producto_eliminar' p.id %}"
+                            class="d-inline js-eliminar-producto-form"
+                            data-nombre="{{ p.nombre|escape }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="dropdown-item small d-flex align-items-center gap-2 text-danger">
+                          <i class="ri-delete-bin-line"></i> Eliminar
+                        </button>
+                      </form>
+                    </li>
+                  </ul>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="8" class="text-center text-muted">No hay productos.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Crear producto -->
+<div class="modal fade" id="modalCrearProducto" tabindex="-1" aria-labelledby="modalCrearProductoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+      
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalCrearProductoLabel">
+          <i class="ri-add-line text-warning"></i>
+          <span class="fw-semibold">Crear producto</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Form -->
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+
+        <!-- Body -->
+        <div class="modal-body py-3">
+          <div class="row g-3">
+
+            <!-- Identificación -->
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Nombre</label>
+              {{ form.nombre }}
+              {% for e in form.nombre.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">SKU</label>
+              {{ form.sku }}
+              {% for e in form.sku.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Descripción -->
+            <div class="col-12">
+              <label class="form-label small mb-1">Descripción</label>
+              {{ form.descripcion }}
+              {% for e in form.descripcion.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Precios / Categoría -->
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1">Costo</label>
+              {{ form.costo }}
+              {% for e in form.costo.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1">Precio</label>
+              {{ form.precio }}
+              {% for e in form.precio.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1">Categoría</label>
+              {{ form.categoria }}
+              {% for e in form.categoria.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Stock -->
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1">Stock</label>
+              {{ form.stock }}
+              {% for e in form.stock.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1">Stock mínimo</label>
+              {{ form.stock_minimo }}
+              {% for e in form.stock_minimo.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1">Stock máximo</label>
+              {{ form.stock_maximo }}
+              {% for e in form.stock_maximo.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Unidad / Estado -->
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Unidad</label>
+              {{ form.unidad }}
+              {% for e in form.unidad.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6 d-flex align-items-end">
+              <div class="form-check form-switch">
+                {{ form.activo }}
+                <label class="form-check-label ms-1">Activo</label>
+              </div>
+              {% for e in form.activo.errors %}<div class="invalid-feedback d-block ms-3">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Imagen -->
+            <div class="col-12">
+              <label class="form-label small mb-1">Imagen (opcional)</label>
+              {{ form.imagen }}
+              {% for e in form.imagen.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-warning text-dark" type="submit">
+            <i class="ri-check-line me-1"></i> Guardar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+<!-- Modal: Ver producto (versión minimalista) -->
+<div class="modal fade" id="modalVerProducto" tabindex="-1" aria-labelledby="modalVerProductoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-md modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalVerProductoLabel">
+          <i class="ri-eye-line text-warning"></i>
+          <span class="fw-semibold">Producto</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Body -->
+      <div class="modal-body py-3">
+
+        <!-- Header compacto con imagen + nombre/SKU -->
+        <div class="d-flex align-items-start gap-3 mb-3">
+          <div class="flex-shrink-0">
+            <div class="ratio ratio-1x1" style="width:72px;">
+              <img id="verp-foto" class="rounded border d-none" alt="Imagen del producto">
+              <div id="verp-placeholder" class="rounded border bg-body-tertiary d-flex align-items-center justify-content-center">
+                <i class="ri-image-line fs-3 text-secondary"></i>
+              </div>
+            </div>
+          </div>
+          <div class="flex-grow-1">
+            <h6 class="mb-1" id="verp-nombre">—</h6>
+            <div class="small text-muted">SKU: <span id="verp-sku">—</span></div>
+          </div>
+        </div>
+
+        <!-- Línea divisora sutil -->
+        <hr class="my-3 text-body-tertiary opacity-25">
+
+        <!-- Datos principales en 2 columnas (md+) -->
+        <div class="row g-2 g-md-3 mb-2">
+          <div class="col-12 col-md-6">
+            <div class="small"><span class="text-muted">Categoría:</span> <span id="verp-cat">—</span></div>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="small">
+              <span class="text-muted">Unidad:</span> <span id="verp-unidad">—</span>
+            </div>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="small">
+              <span class="text-muted">Costo:</span> $<span id="verp-costo">—</span>
+            </div>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="small">
+              <span class="text-muted">Precio:</span> $<span id="verp-precio">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stock en una sola línea clara -->
+        <div class="small mb-3 mt-3">
+          <span class="text-muted">Stock:</span>
+          <span id="verp-stock">—</span>
+          <span class="text-muted">· mín</span> <span id="verp-min">—</span>
+          <span class="text-muted">/ máx</span> <span id="verp-max">—</span>
+        </div>
+
+        <!-- Estado como badge -->
+        <div class="mb-3">
+          <span id="verp-activo-badge" class="badge rounded-pill bg-warning text-dark small">
+            <span class="me-1"><i class="ri-checkbox-circle-line"></i></span>
+            <span id="verp-activo">—</span>
+          </span>
+        </div>
+
+        <!-- Descripción -->
+        <div>
+          <div class="small text-muted mb-1">Descripción</div>
+          <p class="mb-0 small text-body-secondary" id="verp-descripcion">—</p>
+        </div>
+
+      </div>
+
+      <!-- Footer -->
+      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Editar producto -->
+<div class="modal fade" id="modalEditarProducto" tabindex="-1" aria-labelledby="modalEditarProductoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+      
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditarProductoLabel">
+          <i class="ri-pencil-line text-warning"></i>
+          <span class="fw-semibold">Editar producto</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Form -->
+      <form id="formEditarProducto" method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+
+        <!-- Body -->
+        <div class="modal-body py-3">
+          <div class="row g-3">
+
+            <!-- Identificación -->
+            <div class="col-12 col-md-6">
+              <label for="editp_nombre" class="form-label small mb-1">Nombre</label>
+              <input type="text" name="nombre" id="editp_nombre" class="form-control" required maxlength="150">
+            </div>
+            <div class="col-12 col-md-6">
+              <label for="editp_sku" class="form-label small mb-1">SKU</label>
+              <input type="text" name="sku" id="editp_sku" class="form-control" required maxlength="150">
+            </div>
+
+            <!-- Descripción -->
+            <div class="col-12">
+              <label for="editp_descripcion" class="form-label small mb-1">Descripción</label>
+              <textarea name="descripcion" id="editp_descripcion" class="form-control" rows="3"></textarea>
+            </div>
+
+            <!-- Precios / Categoría -->
+            <div class="col-12 col-md-4">
+              <label for="editp_costo" class="form-label small mb-1">Costo</label>
+              <input type="number" step="0.01" min="0" name="costo" id="editp_costo" class="form-control">
+            </div>
+            <div class="col-12 col-md-4">
+              <label for="editp_precio" class="form-label small mb-1">Precio</label>
+              <input type="number" step="0.01" min="0" name="precio" id="editp_precio" class="form-control">
+            </div>
+            <div class="col-12 col-md-4">
+              <label for="editp_categoria" class="form-label small mb-1">Categoría</label>
+              <select name="categoria" id="editp_categoria" class="form-select">
+                <option value="">—</option>
+                {% for c in categorias %}
+                  <option value="{{ c.id }}">{{ c.nombre }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <!-- Stock -->
+            <div class="col-12 col-md-4">
+              <label for="editp_stock" class="form-label small mb-1">Stock</label>
+              <input type="number" min="0" name="stock" id="editp_stock" class="form-control">
+            </div>
+            <div class="col-12 col-md-4">
+              <label for="editp_min" class="form-label small mb-1">Stock mínimo</label>
+              <input type="number" min="0" name="stock_minimo" id="editp_min" class="form-control">
+            </div>
+            <div class="col-12 col-md-4">
+              <label for="editp_max" class="form-label small mb-1">Stock máximo</label>
+              <input type="number" min="0" name="stock_maximo" id="editp_max" class="form-control">
+            </div>
+
+            <!-- Unidad / Estado -->
+            <div class="col-12 col-md-6">
+              <label for="editp_unidad" class="form-label small mb-1">Unidad</label>
+              <select name="unidad" id="editp_unidad" class="form-select">
+                <option value="">—</option>
+                {% for u in unidades %}
+                  <option value="{{ u.id }}">{{ u.nombre }} (x{{ u.cantidad }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12 col-md-6 d-flex align-items-end">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="editp_activo" name="activo" value="on">
+                <label class="form-check-label ms-1" for="editp_activo">Activo</label>
+              </div>
+            </div>
+
+            <!-- Imagen -->
+            <div class="col-12">
+              <label for="editp_imagen" class="form-label small mb-1">Imagen (opcional)</label>
+              <input type="file" name="imagen" id="editp_imagen" class="form-control" accept="image/*">
+              <div class="small text-muted mt-1">Si seleccionas una nueva, reemplazará la actual.</div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning text-dark">
+            <i class="ri-check-line me-1"></i> Guardar cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+{# Reabrir modal si hay errores de validación al crear #}
+{% if form.errors %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var m = new bootstrap.Modal(document.getElementById('modalCrearProducto'));
+    m.show();
+  });
+</script>
+{% endif %}
+
+<!-- ===============================================
+  VER / EDITAR PRODUCTO + AUTOCIERRE FLASH
+=============================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    // Autocierre de mensajes flash
+    document.querySelectorAll('#messages .alert').forEach(function (el) {
+      setTimeout(function () {
+        bootstrap.Alert.getOrCreateInstance(el).close();
+      }, 4000);
+    });
+
+    // Helpers numéricos
+    const toNumber = (raw) => {
+      if (raw === undefined || raw === null) return null;
+      let s = String(raw).trim();
+      if (s === "") return null;
+      if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+        s = s.replace(/\./g, "").replace(",", ".");
+      } else if (s.includes(",") && !s.includes(".")) {
+        s = s.replace(",", ".");
+      }
+      const n = Number(s);
+      return Number.isNaN(n) ? null : n;
+    };
+    const fmtCL = (raw) => {
+      const n = toNumber(raw);
+      if (n === null) return "—";
+      return new Intl.NumberFormat("es-CL", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      }).format(n);
+    };
+    const setNum = (id, raw) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (raw === undefined || raw === null || String(raw).trim() === "") {
+        el.value = "";
+        return;
+      }
+      const n = toNumber(raw);
+      if (n === null) el.value = String(raw);
+      else el.valueAsNumber = n;
+    };
+
+    // VER producto
+    const verModal = document.getElementById("modalVerProducto");
+    if (verModal) {
+      verModal.addEventListener("show.bs.modal", function (ev) {
+        const btn = ev.relatedTarget; if (!btn) return;
+        const d = btn.dataset;
+
+        const img = verModal.querySelector("#verp-foto");
+        const ph  = verModal.querySelector("#verp-placeholder");
+        if (d.foto) { img.src = d.foto; img.classList.remove("d-none"); ph.classList.add("d-none"); }
+        else { img.removeAttribute("src"); img.classList.add("d-none"); ph.classList.remove("d-none"); }
+
+        verModal.querySelector("#verp-nombre").textContent  = d.nombre || "—";
+        verModal.querySelector("#verp-sku").textContent     = d.sku || "—";
+        verModal.querySelector("#verp-cat").textContent     = d.categoria || "—";
+        verModal.querySelector("#verp-costo").textContent   = fmtCL(d.costo);
+        verModal.querySelector("#verp-precio").textContent  = fmtCL(d.precio);
+        verModal.querySelector("#verp-stock").textContent   = d.stock || "—";
+        verModal.querySelector("#verp-min").textContent     = d.min || "—";
+        verModal.querySelector("#verp-max").textContent     = d.max || "—";
+        verModal.querySelector("#verp-unidad").textContent  = d.unidadLabel || "—";
+        verModal.querySelector("#verp-activo").textContent  = d.activoLabel || "—";
+        verModal.querySelector("#verp-descripcion").textContent = d.descripcion || "—";
+      });
+    }
+
+    // EDITAR producto
+    const editModal = document.getElementById("modalEditarProducto");
+    if (editModal) {
+      const form = document.getElementById("formEditarProducto");
+      const imgInput = document.getElementById("editp_imagen");
+
+      editModal.addEventListener("show.bs.modal", function (ev) {
+        const btn = ev.relatedTarget; if (!btn) return;
+        const d = btn.dataset;
+
+        form.action = d.editUrl || "#";
+        document.getElementById("editp_nombre").value      = d.nombre || "";
+        document.getElementById("editp_sku").value         = d.sku || "";
+        document.getElementById("editp_descripcion").value = d.descripcion || "";
+
+        setNum("editp_costo",  d.costo);
+        setNum("editp_precio", d.precio);
+        setNum("editp_stock",  d.stock);
+        setNum("editp_min",    d.min);
+        setNum("editp_max",    d.max);
+
+        const selCat = document.getElementById("editp_categoria");
+        selCat.value = d.categoriaId || "";
+
+        const selUni = document.getElementById("editp_unidad");
+        selUni.value = d.unidadId || "";
+
+        const chk = document.getElementById("editp_activo");
+        chk.checked = (d.activo === "1");
+
+        imgInput.value = "";
+      });
+    }
+  });
+</script>
+
+<!-- ===============================================
+  CONFIRMACIÓN ELIMINAR PRODUCTO (botón rojo "Eliminar")
+=============================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.alertify) return;
+
+    document.querySelectorAll(".js-eliminar-producto-form").forEach(function(form){
+      form.addEventListener("submit", function(e){
+        e.preventDefault();
+        const nombre = form.dataset.nombre || "este producto";
+
+        const dlg = alertify
+          .confirm(
+            `<div class="d-flex align-items-start gap-3">
+               <div>
+                 <h6 class="mb-3">Eliminar producto</h6>
+                 <p class="mb-0 text-muted small">
+                   Vas a eliminar <strong>${nombre}</strong>. Esta acción no se puede deshacer.
+                   ¿Quieres continuar?
+                 </p>
+               </div>
+             </div>`,
+            function onOk(){ form.submit(); },
+            function onCancel(){}
+          )
+          .set("title", "Confirmación")
+          .set("reverseButtons", true)
+          .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
+
+        // Forzar estilos
+        setTimeout(() => {
+          const ok = document.querySelector(".ajs-ok");
+          const cancel = document.querySelector(".ajs-cancel");
+          if (ok) ok.className = "btn btn-sm btn-danger px-3 ms-3";
+          if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
+        }, 0);
+      });
+    });
+  });
+</script>
+
+{% endblock %}

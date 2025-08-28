@@ -1,0 +1,793 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Usuarios — COCALÁN{% endblock %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-group-2-line fs-5"></i>
+    <span class="fs-5">Usuarios</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  /* Hover del logout */
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+  .btn-filter {
+    background-color: #e7bf7e;
+    color: #1f2937;
+    width: 32px;
+    height: 32px;
+    transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+    box-shadow: 0 2px 6px rgba(0,0,0,.08);
+    border: none;
+  }
+  .btn-filter:hover { background-color:#d6aa65; color:#fff; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-filter:focus, .btn-filter.show, .show > .btn-filter { background-color:#e7bf7e!important; color:#1f2937!important; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-aplicar { background-color:#e7b769; color:#1f2937; border:none; transition:background-color .2s ease, color .2s ease, box-shadow .2s ease; }
+  .btn-aplicar:hover { background-color:#d6a455; color:#fff; box-shadow:0 4px 10px rgba(0,0,0,.12); }
+  .btn-limpiar { border:1px solid #d1d5db; color:#6b7280; background-color:transparent; transition:all .2s ease; }
+  .btn-limpiar:hover { border-color:#b8bfc9; color:#374151; background-color:#f9fafb; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  .filter-menu { background-color:#fff; border:1px solid #e5e7eb; box-shadow:0 6px 18px rgba(0,0,0,.08); border-radius:.5rem; }
+</style>
+
+<div class="container-fluid py-1">
+
+  {# Mensajes flash #}
+  {% if messages %}
+    <div id="messages" class="mb-3">
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Controles responsivos -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-2 align-items-center">
+
+        <!-- Filtro + buscador (columna fluida) -->
+        <div class="col-12 col-md d-flex flex-wrap align-items-center gap-2">
+
+          <!-- Filtros (dropdown) -->
+          <div class="dropdown me-3">
+            <button class="btn btn-sm d-flex align-items-center justify-content-center rounded-circle btn-filter"
+                    id="dropdownFiltros"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
+                    aria-expanded="false"
+                    title="Filtros">
+              <i class="ri-filter-3-line fs-5"></i>
+            </button>
+
+            <div class="dropdown-menu dropdown-menu-end filter-menu p-3" aria-labelledby="dropdownFiltros" style="min-width: 260px;">
+              <form method="get" class="d-flex flex-column gap-2">
+                {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
+
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Rol</small>
+                  <select name="rol" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    {% for r in roles %}
+                      <option value="{{ r.id }}" {% if f_rol|stringformat:"s" == r.id|stringformat:"s" %}selected{% endif %}>{{ r.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Vínculo</small>
+                  <select name="tipo" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    {% for val, lab in tipo_choices %}
+                      <option value="{{ val }}" {% if f_tipo == val %}selected{% endif %}>{{ lab }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="d-flex flex-column">
+                  <small class="text-muted mb-1">Activo</small>
+                  <select name="activo" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="1" {% if f_activo == "1" %}selected{% endif %}>Sí</option>
+                    <option value="0" {% if f_activo == "0" %}selected{% endif %}>No</option>
+                  </select>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between pt-1 mt-2">
+                  <a class="btn btn-sm btn-outline-secondary px-3 btn-limpiar" href="{% url 'usuarios' %}">Limpiar</a>
+                  <button class="btn btn-sm px-3 btn-aplicar" type="submit">Aplicar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Buscador: full width en móvil, compacto en md+ -->
+          <form method="get" class="ms-0 flex-grow-1" role="search">
+            {% if f_rol %}<input type="hidden" name="rol" value="{{ f_rol }}">{% endif %}
+            {% if f_tipo %}<input type="hidden" name="tipo" value="{{ f_tipo }}">{% endif %}
+            {% if f_activo %}<input type="hidden" name="activo" value="{{ f_activo }}">{% endif %}
+
+            <div class="position-relative w-100" style="max-width: 20%;">
+              <input type="search" name="q" class="form-control form-control-sm pe-4" placeholder="Buscar usuario..." value="{{ f_q }}">
+              <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
+                <i class="ri-search-line text-secondary"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Botón Crear (columna propia que baja en XS/SM) -->
+        <div class="col-12 col-md-auto text-md-end">
+          <button class="btn d-inline-flex align-items-center justify-content-center rounded-circle shadow-sm mt-1 mt-md-0"
+                  type="button"
+                  style="background-color:#e7bf7e; color:#282a42; width:36px; height:36px; transition:background-color .2s ease;"
+                  data-bs-toggle="modal" data-bs-target="#modalCrearUsuario"
+                  title="Crear usuario">
+            <i class="ri-user-add-line fs-5"></i>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Listado: columnas adaptativas por breakpoint -->
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+      <h2 class="h6 m-0 d-flex align-items-center gap-2">
+        <i class="ri-user-3-line text-secondary"></i> Usuarios del sistema
+      </h2>
+      <div class="text-muted small">
+        {{ usuarios|length }} resultado{% if usuarios|length != 1 %}s{% endif %}
+      </div>
+    </div>
+
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle">
+          <thead class="table-light small">
+            <tr class="text-nowrap">
+              <th>Nombre</th>
+              <th>Correo</th>
+              <th class="d-none d-md-table-cell">Teléfono</th>
+              <th class="d-none d-md-table-cell">Rol</th>
+              <th class="d-none d-md-table-cell">Vínculo</th>
+              <th class="d-none d-md-table-cell">Activo</th>
+              <th class="text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in usuarios %}
+            <tr>
+              <td class="text-truncate" style="max-width: 220px;">{{ u.nombre }} {{ u.apellido }}</td>
+              <td class="text-truncate" style="max-width: 240px;">{{ u.correo|default:"—" }}</td>
+
+              <td class="text-nowrap d-none d-md-table-cell">{{ u.telefono|default:"—" }}</td>
+              <td class="text-truncate d-none d-md-table-cell" style="max-width: 200px;">{{ u.rol.nombre }}</td>
+
+              <td class="d-none d-md-table-cell">
+                {% if u.tipo_vinculo == 'interno' %}
+                  <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis">
+                    <i class="ri-checkbox-blank-circle-fill me-1 align-middle"></i>Interno
+                  </span>
+                {% else %}
+                  <span class="badge rounded-pill bg-info-subtle text-info-emphasis">
+                    <i class="ri-checkbox-blank-circle-fill me-1 align-middle"></i>Externo
+                  </span>
+                {% endif %}
+              </td>
+
+              <td class="d-none d-md-table-cell">
+                {% if u.activo %}
+                  <span class="badge rounded-pill bg-success-subtle text-success-emphasis">
+                    <i class="ri-checkbox-circle-line me-1 align-middle"></i>Sí
+                  </span>
+                {% else %}
+                  <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">
+                    <i class="ri-close-circle-line me-1 align-middle"></i>No
+                  </span>
+                {% endif %}
+              </td>
+
+                <td class="text-end text-nowrap">
+                <div class="dropdown position-static">
+                    <button class="btn btn-sm btn-light border-0 px-2" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false" title="Acciones">
+                    <i class="ri-more-2-fill"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li>
+                        <button
+                            type="button"
+                            class="dropdown-item small d-flex align-items-center gap-2"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalVerUsuario"
+                            title="Ver"
+                            data-id="{{ u.id }}"
+                            data-nombre="{{ u.nombre|escape }}"
+                            data-apellido="{{ u.apellido|default:''|escape }}"
+                            data-correo="{{ u.correo|default:'—'|escape }}"
+                            data-telefono="{{ u.telefono|default:'—'|escape }}"
+                            data-rol="{{ u.rol.nombre|escape }}"
+                            data-vinculo-label="{% if u.tipo_vinculo == 'interno' %}Interno{% else %}Externo{% endif %}"
+                            data-activo-label="{% if u.activo %}Sí{% else %}No{% endif %}"
+                            data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
+                            data-foto="{% if u.foto %}{{ u.foto.url }}{% endif %}"
+                        >
+                            <i class="ri-eye-line"></i> Ver
+                        </button>
+                        </li>
+                        <li>
+                            <button
+                            type="button"
+                            class="dropdown-item small d-flex align-items-center gap-2"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalEditarUsuario"
+                            title="Editar"
+                            data-edit-url="{% url 'usuario_editar' u.id %}"
+                            data-id="{{ u.id }}"
+                            data-nombre="{{ u.nombre|default:''|escape }}"
+                            data-apellido="{{ u.apellido|default:''|escape }}"
+                            data-correo="{{ u.correo|default:''|escape }}"
+                            data-telefono="{{ u.telefono|default:''|escape }}"
+                            data-rol-id="{{ u.rol_id }}"
+                            data-rol-nombre="{{ u.rol.nombre|default:''|escape }}"
+                            data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
+                            data-activo="{{ u.activo|yesno:'1,0' }}"
+                            data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
+                            data-foto="{% if u.foto %}{{ u.foto.url|escape }}{% endif %}"
+                            >
+                            <i class="ri-pencil-line"></i> Editar
+                            </button>
+
+                        </li>
+
+                    <li><hr class="dropdown-divider"></li>
+
+                    {# Eliminar por POST con confirmación #}
+                    <li>
+                        <form method="post" action="{% url 'usuario_eliminar' u.id %}" class="d-inline js-eliminar-usuario-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="dropdown-item small d-flex align-items-center gap-2 text-danger">
+                            <i class="ri-delete-bin-line"></i> Eliminar
+                        </button>
+                        </form>
+                    </li>
+                    </ul>
+                </div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="8" class="text-center text-muted">No hay usuarios.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<!-- Modal: Crear usuario (versión minimalista) -->
+<div class="modal fade" id="modalCrearUsuario" tabindex="-1" aria-labelledby="modalCrearUsuarioLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+      
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalCrearUsuarioLabel">
+          <i class="ri-user-add-line text-warning"></i>
+          <span class="fw-semibold">Crear usuario</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Form -->
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        <div class="modal-body py-3">
+          <div class="row g-3">
+
+            <!-- Datos personales -->
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Nombre</label>
+              {{ form.nombre }}
+              {% for e in form.nombre.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Apellido</label>
+              {{ form.apellido }}
+              {% for e in form.apellido.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Correo</label>
+              {{ form.correo }}
+              {% for e in form.correo.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Teléfono</label>
+              {{ form.telefono }}
+              {% for e in form.telefono.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Rol y vínculo -->
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Rol</label>
+              {{ form.rol }}
+              {% for e in form.rol.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Tipo de vínculo</label>
+              {{ form.tipo_vinculo }}
+              {% for e in form.tipo_vinculo.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Estado / Foto -->
+            <div class="col-12 col-md-6 d-flex align-items-end">
+              <div class="form-check form-switch">
+                {{ form.activo }}
+                <label class="form-check-label ms-1">Activo</label>
+              </div>
+              {% for e in form.activo.errors %}<div class="invalid-feedback d-block ms-3">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Foto (opcional)</label>
+              {{ form.foto }}
+              {% for e in form.foto.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- Contraseñas -->
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Contraseña</label>
+              {{ form.password1 }}
+              {% for e in form.password1.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">Repetir contraseña</label>
+              {{ form.password2 }}
+              {% for e in form.password2.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning text-dark">
+            <i class="ri-check-line me-1"></i> Guardar
+          </button>
+        </div>
+      </form>
+
+    </div>
+  </div>
+</div>
+
+
+<!-- Modal: Ver usuario -->
+<div class="modal fade" id="modalVerUsuario" tabindex="-1" aria-labelledby="modalVerUsuarioLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalVerUsuarioLabel">
+          <i class="ri-id-card-line text-warning"></i>
+          <span class="fw-semibold">Detalle de usuario</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Body -->
+      <div class="modal-body py-3">
+        <div class="row g-3 align-items-start">
+
+          <!-- Foto -->
+          <div class="col-12 col-sm-4 col-md-3 text-center">
+            <div class="ratio ratio-1x1 w-75 mx-auto mb-2">
+              <img id="ver-foto" alt="Foto de usuario" class="rounded border w-100 h-100 d-none">
+              <div id="ver-foto-placeholder" class="d-flex align-items-center justify-content-center rounded border bg-body-tertiary">
+                <i class="ri-user-line fs-1 text-secondary"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- Datos -->
+          <div class="col-12 col-sm-8 col-md-9">
+            <h5 class="fw-semibold mb-1" id="ver-nombre">—</h5>
+
+            <!-- Badges de rol, vínculo y estado -->
+            <div class="d-flex flex-wrap gap-2 mb-3 small">
+              <span class="badge rounded-pill text-bg-light" id="ver-rol">—</span>
+              <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis" id="ver-vinculo">—</span>
+              <span class="badge rounded-pill bg-success-subtle text-success-emphasis d-none" id="ver-activo-si">
+                <i class="ri-checkbox-circle-line me-1 align-middle"></i>Activo
+              </span>
+              <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis d-none" id="ver-activo-no">
+                <i class="ri-close-circle-line me-1 align-middle"></i>Inactivo
+              </span>
+            </div>
+
+            <!-- Info estructurada -->
+            <dl class="row small mb-0">
+              <dt class="col-5 col-sm-4 text-muted">Correo</dt>
+              <dd class="col-7 col-sm-8" id="ver-correo">—</dd>
+
+              <dt class="col-5 col-sm-4 text-muted">Teléfono</dt>
+              <dd class="col-7 col-sm-8" id="ver-telefono">—</dd>
+
+              <dt class="col-5 col-sm-4 text-muted">Creado</dt>
+              <dd class="col-7 col-sm-8" id="ver-creado">—</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Modal: Editar usuario -->
+<div class="modal fade" id="modalEditarUsuario" tabindex="-1" aria-labelledby="modalEditarUsuarioLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+
+      <!-- Header -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditarUsuarioLabel">
+          <i class="ri-pencil-line text-warning"></i>
+          <span class="fw-semibold">Editar usuario</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <!-- Form -->
+      <form id="formEditarUsuario" method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+
+        <!-- Body -->
+        <div class="modal-body py-3">
+          <div class="row g-3">
+
+            <!-- Foto / preview -->
+            <div class="col-12 col-sm-4 col-md-3 text-center">
+              <div class="ratio ratio-1x1 w-75 mx-auto mb-2">
+                <img id="edit-foto-preview" alt="Foto" class="rounded border w-100 h-100 d-none">
+                <div id="edit-foto-placeholder" class="d-flex align-items-center justify-content-center rounded border bg-body-tertiary">
+                  <i class="ri-user-line fs-1 text-secondary"></i>
+                </div>
+              </div>
+              <label for="edit_foto" class="form-label small mb-1">Foto (opcional)</label>
+              <input type="file" name="foto" id="edit_foto" class="form-control form-control-sm" accept="image/*">
+            </div>
+
+            <!-- Campos -->
+            <div class="col-12 col-sm-8 col-md-9">
+              <div class="row g-3">
+
+                <!-- Datos personales -->
+                <div class="col-12 col-md-6">
+                  <label for="edit_nombre" class="form-label small mb-1">Nombre</label>
+                  <input type="text" name="nombre" id="edit_nombre" class="form-control" maxlength="80" required>
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="edit_apellido" class="form-label small mb-1">Apellido</label>
+                  <input type="text" name="apellido" id="edit_apellido" class="form-control" maxlength="80" required>
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="edit_correo" class="form-label small mb-1">Correo</label>
+                  <input type="email" name="correo" id="edit_correo" class="form-control" maxlength="100" required>
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="edit_telefono" class="form-label small mb-1">Teléfono</label>
+                  <input type="text" name="telefono" id="edit_telefono" class="form-control" maxlength="20">
+                </div>
+
+                <!-- Rol y vínculo -->
+                <div class="col-12 col-md-6">
+                  <label for="edit_rol" class="form-label small mb-1">Rol</label>
+                  <select name="rol" id="edit_rol" class="form-select">
+                    {% for r in roles %}
+                      <option value="{{ r.id }}">{{ r.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="edit_tipo" class="form-label small mb-1">Tipo de vínculo</label>
+                  <select name="tipo_vinculo" id="edit_tipo" class="form-select">
+                    {% for val, lab in tipo_choices %}
+                      <option value="{{ val }}">{{ lab }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Activo -->
+                <div class="col-12">
+                  <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="edit_activo" name="activo" value="on">
+                    <label class="form-check-label" for="edit_activo">Activo</label>
+                  </div>
+                </div>
+
+                <!-- Contraseña -->
+                <hr class="my-2">
+                <p class="small text-muted mb-2">
+                  <i class="ri-lock-2-line me-1"></i>Cambiar contraseña (opcional)
+                </p>
+                <div class="col-12 col-md-6">
+                  <label for="edit_password1" class="form-label small mb-1">Nueva contraseña</label>
+                  <input type="password" name="password1" id="edit_password1" class="form-control" autocomplete="new-password">
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="edit_password2" class="form-label small mb-1">Repetir contraseña</label>
+                  <input type="password" name="password2" id="edit_password2" class="form-control" autocomplete="new-password">
+                </div>
+
+                <!-- Creado -->
+                <div class="col-12">
+                  <div class="small text-muted">
+                    <i class="ri-time-line me-1"></i>
+                    Creado: <span id="edit_creado">—</span>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning text-dark">
+            <i class="ri-check-line me-1"></i> Guardar cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<!-- =====================================================
+  BOOTSTRAP + ALERTIFY: Base (sin labels globales)
+===================================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.alertify) {
+      alertify.defaults.transition = "zoom";
+      // No seteamos glossary.ok/cancel globales para no afectar otros diálogos
+      alertify.defaults.theme.cancel = "btn btn-outline-secondary";
+      // El estilo del OK lo forzamos por diálogo para que sea siempre btn-danger donde lo necesites
+    }
+  });
+</script>
+
+
+<!-- =====================================================
+  AUTOCIERRE DE MENSAJES FLASH
+===================================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll('#messages .alert').forEach(function (a) {
+      setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+    });
+  });
+</script>
+
+<!-- =====================================================
+  ELIMINAR USUARIO (OK: btn-danger "Eliminar")
+===================================================== -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.alertify) return;
+
+    document.querySelectorAll(".js-eliminar-usuario-form").forEach(function(form){
+      form.addEventListener("submit", function(e){
+        e.preventDefault();
+
+        const dlg = alertify
+          .confirm(
+            `<div class="d-flex align-items-start gap-3">
+               <div>
+                 <h6 class="mb-1">Eliminar usuario</h6>
+                 <p class="mb-0 text-muted small">
+                   Esta acción no se puede deshacer. ¿Quieres continuar?
+                 </p>
+               </div>
+             </div>`,
+            function onOk(){ form.submit(); },
+            function onCancel(){ /* no-op */ }
+          )
+          .set("title", "Confirmación")
+          .set("reverseButtons", true)
+          .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
+
+        // Forzar estilos Bootstrap en los botones (OK en rojo)
+        setTimeout(() => {
+          const ok = document.querySelector(".ajs-ok");
+          const cancel = document.querySelector(".ajs-cancel");
+          if (ok) ok.className = "btn btn-sm btn-danger px-3";
+          if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
+        }, 0);
+      });
+    });
+  });
+</script>
+
+<!-- =====================================================
+  MODAL: VER USUARIO (rellenar datos al abrir)
+===================================================== -->
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var modalEl = document.getElementById('modalVerUsuario');
+    if (!modalEl) return;
+
+    modalEl.addEventListener('show.bs.modal', function (event) {
+      var trigger = event.relatedTarget;
+      if (!trigger) return;
+
+      var d = trigger.dataset;
+
+      // Destinos
+      var nombreEl = modalEl.querySelector('#ver-nombre');
+      var rolEl = modalEl.querySelector('#ver-rol');
+      var vinculoEl = modalEl.querySelector('#ver-vinculo');
+      var actSi = modalEl.querySelector('#ver-activo-si');
+      var actNo = modalEl.querySelector('#ver-activo-no');
+      var correoEl = modalEl.querySelector('#ver-correo');
+      var telEl = modalEl.querySelector('#ver-telefono');
+      var creadoEl = modalEl.querySelector('#ver-creado');
+      var img = modalEl.querySelector('#ver-foto');
+      var ph = modalEl.querySelector('#ver-foto-placeholder');
+
+      // Nombre completo
+      var nombreCompleto = (d.nombre || '') + (d.apellido ? (' ' + d.apellido) : '');
+      nombreEl.textContent = nombreCompleto || '—';
+
+      // Rol, vínculo
+      rolEl.textContent = d.rol || '—';
+      vinculoEl.textContent = d.vinculoLabel || '—';
+
+      // Activo (Sí/No)
+      var activoLabel = (d.activoLabel || '').toLowerCase();
+      if (activoLabel === 'sí' || activoLabel === 'si') {
+        actSi.classList.remove('d-none');
+        actNo.classList.add('d-none');
+      } else {
+        actNo.classList.remove('d-none');
+        actSi.classList.add('d-none');
+      }
+
+      // Correo y Teléfono
+      correoEl.textContent = (d.correo && d.correo !== '—') ? d.correo : '—';
+      telEl.textContent = (d.telefono && d.telefono !== '—') ? d.telefono : '—';
+
+      // Creado
+      creadoEl.textContent = d.creado || '—';
+
+      // Foto o placeholder
+      if (d.foto) {
+        img.src = d.foto;
+        img.classList.remove('d-none');
+        ph.classList.add('d-none');
+      } else {
+        img.removeAttribute('src');
+        img.classList.add('d-none');
+        ph.classList.remove('d-none');
+      }
+    });
+  });
+</script>
+
+<!-- =====================================================
+  MODAL: EDITAR USUARIO (pre-carga + preview de foto)
+===================================================== -->
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var modalEl = document.getElementById('modalEditarUsuario');
+    if (!modalEl) return;
+
+    var form = document.getElementById('formEditarUsuario');
+    var fotoInput = document.getElementById('edit_foto');
+    var preview = document.getElementById('edit-foto-preview');
+    var placeholder = document.getElementById('edit-foto-placeholder');
+
+    // Abrir modal → precargar con data-*
+    modalEl.addEventListener('show.bs.modal', function (event) {
+      var trigger = event.relatedTarget;
+      if (!trigger) return;
+
+      var d = trigger.dataset;
+
+      // Action dinámica del form
+      form.action = d.editUrl;
+
+      // Inputs
+      document.getElementById('edit_nombre').value = d.nombre || '';
+      document.getElementById('edit_apellido').value = d.apellido || '';
+      document.getElementById('edit_correo').value = d.correo || '';
+      document.getElementById('edit_telefono').value = d.telefono || '';
+
+      // Selects
+      var selRol = document.getElementById('edit_rol');
+      if (d.rolId) selRol.value = d.rolId;
+
+      var selTipo = document.getElementById('edit_tipo');
+      if (d.tipo) selTipo.value = d.tipo;
+
+      // Switch activo
+      var chk = document.getElementById('edit_activo');
+      chk.checked = (d.activo === '1' || d.activo === 'true' || d.activo === 'True');
+
+      // Fecha de creación (solo informativa)
+      document.getElementById('edit_creado').textContent = d.creado || '—';
+
+      // Reset input file y preview
+      if (fotoInput) fotoInput.value = '';
+      if (d.foto) {
+        preview.src = d.foto;
+        preview.classList.remove('d-none');
+        placeholder.classList.add('d-none');
+      } else {
+        preview.removeAttribute('src');
+        preview.classList.add('d-none');
+        placeholder.classList.remove('d-none');
+      }
+    });
+
+    // Preview al seleccionar nueva foto
+    fotoInput && fotoInput.addEventListener('change', function(e){
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      var reader = new FileReader();
+      reader.onload = function(ev){
+        preview.src = ev.target.result;
+        preview.classList.remove('d-none');
+        placeholder.classList.add('d-none');
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+</script>
+
+<!-- =====================================================
+  REABRIR MODAL "CREAR" SI HAY ERRORES DE VALIDACIÓN (Django)
+===================================================== -->
+{% if form.errors %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var m = new bootstrap.Modal(document.getElementById('modalCrearUsuario'));
+    m.show();
+  });
+</script>
+{% endif %}
+
+{% endblock %}
