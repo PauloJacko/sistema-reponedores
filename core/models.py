@@ -281,11 +281,14 @@ class Sucursal(models.Model):
 # =========================
 # Reposición en sala y sus líneas
 # =========================
+
 class Reposicion(models.Model):
     id = models.BigAutoField(primary_key=True)
     fecha = models.DateField()
     foto = models.ImageField(upload_to='reposiciones/', blank=True, null=True)
     observacion = models.TextField(blank=True, null=True)
+    latitud  = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
+    longitud = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
 
     sucursal = models.ForeignKey('Sucursal', on_delete=models.PROTECT, related_name='reposiciones')
     reponedor = models.ForeignKey('Usuario', on_delete=models.PROTECT, related_name='reposiciones')
@@ -311,21 +314,39 @@ class Reposicion(models.Model):
     def comuna(self):
         return self.sucursal.comuna
 
-
 class ReposicionProducto(models.Model):
     id = models.BigAutoField(primary_key=True)
     cantidad = models.PositiveIntegerField(validators=[MinValueValidator(0)])  # 0 = sin reposición
     reposicion = models.ForeignKey(Reposicion, on_delete=models.CASCADE, related_name='lineas')
     producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name='lineas_reposicion')
+    unidad = models.ForeignKey(Unidad, on_delete=models.PROTECT, related_name='lineas_reposicion', null=True, blank=True)
 
     class Meta:
         db_table = 'reposicion_producto'
         constraints = [
-            models.UniqueConstraint(fields=['reposicion', 'producto'], name='uq_reposicion_producto_unico')
+            models.UniqueConstraint(fields=['reposicion', 'producto', 'unidad'],
+                                    name='uq_reposicion_producto_unico'),
         ]
 
     def __str__(self):
         return f'{self.producto.nombre} -> {self.cantidad} (Reposición {self.reposicion_id})'
+    
+
+class ReposicionArchivo(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    reposicion = models.ForeignKey('Reposicion', on_delete=models.CASCADE, related_name='archivos')
+    archivo = models.FileField(upload_to='reposiciones/')
+    nombre  = models.CharField(max_length=200, blank=True)
+    tipo    = models.CharField(max_length=20, blank=True)  # 'imagen' | 'pdf' | 'otro'
+    subido_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'reposicion_archivo'
+        ordering = ['id']
+
+    def __str__(self):
+        return self.nombre or self.archivo.name
+
 
 
 # ─── Comisión fija mensual solo para rol Reponedor ──────────────────────────────

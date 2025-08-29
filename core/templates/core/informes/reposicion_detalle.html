@@ -54,9 +54,12 @@
       <div class="col-12 col-md-4">
         <div><strong>Posición:</strong>
           {% if rep.latitud and rep.longitud %}
-            <a target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ rep.latitud }},{{ rep.longitud }}">
-              {{ rep.latitud }}, {{ rep.longitud }}
-            </a>
+            {% with lat=rep.latitud|stringformat:".6f" lng=rep.longitud|stringformat:".6f" %}
+              <a target="_blank" rel="noopener"
+                href="https://www.google.com/maps?q={{ lat }},{{ lng }}">
+                {{ lat }}, {{ lng }}
+              </a>
+            {% endwith %}
           {% else %}
             <span class="text-muted">sin geolocalización</span>
           {% endif %}
@@ -92,13 +95,15 @@
           <tr>
             <td>{{ l.producto.nombre }}</td>
             <td>{{ l.producto.sku }}</td>
-            <td>
-              {% if l.producto.unidad %}
-                {{ l.producto.unidad.nombre }} (x{{ l.producto.unidad.cantidad }})
-              {% else %}
-                —
-              {% endif %}
-            </td>
+              <td>
+                {% if l.unidad %}
+                  {{ l.unidad.nombre }}{% if l.unidad.cantidad %} (x{{ l.unidad.cantidad }}){% endif %}
+                {% elif l.producto.unidad %}
+                  {{ l.producto.unidad.nombre }}{% if l.producto.unidad.cantidad %} (x{{ l.producto.unidad.cantidad }}){% endif %}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
             <td class="text-end">{% localize off %}{{ l.cantidad }}{% endlocalize %}</td>
           </tr>
         {% empty %}

@@ -86,15 +86,18 @@
             <td>{{ r.fecha|date:"d/m/Y" }}</td>
             <td>{{ r.sucursal.cliente.nombre }}</td>
             <td>{{ r.sucursal.nombre }}</td>
-            <td>
-              {% if r.latitud and r.longitud %}
-                <a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ r.latitud }},{{ r.longitud }}">
-                  {{ r.latitud }}, {{ r.longitud }}
-                </a>
-              {% else %}
-                <span class="text-muted small">sin pos.</span>
-              {% endif %}
-            </td>
+              <td>
+                {% if r.latitud and r.longitud %}
+                  {% with lat=r.latitud|stringformat:".6f" lng=r.longitud|stringformat:".6f" %}
+                    <a class="small" target="_blank" rel="noopener"
+                      href="https://www.google.com/maps?q={{ lat }},{{ lng }}">
+                      {{ lat }}, {{ lng }}
+                    </a>
+                  {% endwith %}
+                {% else %}
+                  <span class="text-muted small">sin pos.</span>
+                {% endif %}
+              </td>
             <td class="small text-truncate" style="max-width:200px;">{{ r.observacion|default:"—" }}</td>
             <td class="text-end">
               <a href="{% url 'informes_reposicion' r.id %}" class="btn btn-outline-secondary btn-sm">

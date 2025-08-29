@@ -3,7 +3,6 @@ from calendar import monthrange
 from django.db.models import Count, Sum, Max, Q
 from django.shortcuts import render, get_object_or_404
 from django.utils.dateparse import parse_date
-
 from .models import Usuario, Reposicion, ReposicionProducto
 
 # ───────── helpers de fechas ─────────

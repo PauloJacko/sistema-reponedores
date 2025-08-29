@@ -4,12 +4,10 @@ from django.contrib.auth.views import LogoutView
 from .views_sucursales_admin import sucursales_admin_view, sucursales_reordenar
 from .views import (
     login_view, router_dashboard,
-    dashboard_superuser, 
-    dashboard_vendedor, dashboard_reponedor, dashboard_operador, usuarios_view, usuario_delete_view, 
-    usuario_edit_view, productos_view, producto_edit_view, producto_delete_view, clientes_view, cliente_crear, 
-    cliente_editar, cliente_eliminar, sucursal_crear, sucursal_editar, sucursal_eliminar, configuracion_view,
-    categoria_create, categoria_update, categoria_delete, unidad_create, unidad_update, unidad_delete,
-    pagos_view, pagos_historial, comision_fija_update, bono_create, bono_delete, bono_update,
+    dashboard_superuser, usuarios_view, usuario_delete_view, usuario_edit_view, productos_view, producto_edit_view, 
+    producto_delete_view, clientes_view, cliente_crear, cliente_editar, cliente_eliminar, sucursal_crear, sucursal_editar, 
+    sucursal_eliminar, configuracion_view, categoria_create, categoria_update, categoria_delete, unidad_create, unidad_update, unidad_delete,
+    pagos_view, pagos_historial, comision_fija_update, bono_create, bono_delete, bono_update, reposicion_view,
 )
 from .views_informes import (informes_view, informes_reponedor_view, informes_reposicion_view,)
 
@@ -23,9 +21,6 @@ urlpatterns = [
     # DASHBOARDS
     path("dashboard/",        dashboard_superuser, name="dashboard"),
     path("dashboard/super/",  dashboard_superuser, name="dashboard_superuser"),
-    path("dashboard/vendedor/",  dashboard_vendedor,  name="dashboard_vendedor"),
-    path("dashboard/reponedor/", dashboard_reponedor, name="dashboard_reponedor"),
-    path("dashboard/operador/",  dashboard_operador,  name="dashboard_operador"),
 
     # USUARIOS
     path("usuarios/", usuarios_view, name="usuarios"),
@@ -78,6 +73,10 @@ urlpatterns = [
     path("informes/", informes_view, name="informes"),
     path("informes/reponedor/<int:usuario_id>/", informes_reponedor_view, name="informes_reponedor"),
     path("informes/reposicion/<int:pk>/", informes_reposicion_view, name="informes_reposicion"),
+
+    #REPOSICION
+
+    path("reposiciones/", reposicion_view, name="reposicion"),
 
 ]
 

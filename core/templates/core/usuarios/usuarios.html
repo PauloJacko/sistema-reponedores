@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% load static %}
 {% block title %}Usuarios — COCALÁN{% endblock %}
+{% load widget_tweaks %}
 
 {% block topbar %}
 <div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
@@ -327,19 +328,15 @@
               {{ form.telefono }}
               {% for e in form.telefono.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
-
             <!-- Rol y vínculo -->
             <div class="col-12 col-md-6">
               <label class="form-label small mb-1">Rol</label>
               {{ form.rol }}
-              {% for e in form.rol.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
             <div class="col-12 col-md-6">
               <label class="form-label small mb-1">Tipo de vínculo</label>
-              {{ form.tipo_vinculo }}
-              {% for e in form.tipo_vinculo.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+              {{ form.tipo_vinculo|add_class:"" }}  <!-- asegúrate de tener id -->
             </div>
-
             <!-- Estado / Foto -->
             <div class="col-12 col-md-6 d-flex align-items-end">
               <div class="form-check form-switch">
@@ -353,19 +350,15 @@
               {{ form.foto }}
               {% for e in form.foto.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
-
             <!-- Contraseñas -->
-            <div class="col-12 col-md-6">
+            <div class="col-12 col-md-6 password-block">
               <label class="form-label small mb-1">Contraseña</label>
               {{ form.password1 }}
-              {% for e in form.password1.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
-            <div class="col-12 col-md-6">
+            <div class="col-12 col-md-6 password-block">
               <label class="form-label small mb-1">Repetir contraseña</label>
               {{ form.password2 }}
-              {% for e in form.password2.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
-
           </div>
         </div>
 
@@ -535,19 +528,18 @@
                 </div>
 
                 <!-- Contraseña -->
-                <hr class="my-2">
-                <p class="small text-muted mb-2">
+                <hr class="my-2 password-block">
+                <p class="small text-muted mb-2 password-block">
                   <i class="ri-lock-2-line me-1"></i>Cambiar contraseña (opcional)
                 </p>
-                <div class="col-12 col-md-6">
+                <div class="col-12 col-md-6 password-block">
                   <label for="edit_password1" class="form-label small mb-1">Nueva contraseña</label>
                   <input type="password" name="password1" id="edit_password1" class="form-control" autocomplete="new-password">
                 </div>
-                <div class="col-12 col-md-6">
+                <div class="col-12 col-md-6 password-block">
                   <label for="edit_password2" class="form-label small mb-1">Repetir contraseña</label>
                   <input type="password" name="password2" id="edit_password2" class="form-control" autocomplete="new-password">
                 </div>
-
                 <!-- Creado -->
                 <div class="col-12">
                   <div class="small text-muted">
@@ -789,5 +781,65 @@
   });
 </script>
 {% endif %}
+
+<!--OCULTAR/REVELAR CONTRASEÑA POR VINCULO EN MODAL CREAR -->
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const vinculo = document.getElementById("id_tipo_vinculo");
+  const passBlocks = document.querySelectorAll(".password-block");
+  const pass1 = document.getElementById("id_password1");
+  const pass2 = document.getElementById("id_password2");
+
+  function togglePasswords() {
+    const v = (vinculo.value || "").toLowerCase();
+    const show = v === "interno";
+    passBlocks.forEach(el => el.style.display = show ? "" : "none");
+
+    // Quitar el required cuando sea externo, ponerlo cuando sea interno
+    if (pass1) pass1.required = show;
+    if (pass2) pass2.required = show;
+
+    // Limpia valores si es externo
+    if (!show) {
+      if (pass1) pass1.value = "";
+      if (pass2) pass2.value = "";
+    }
+  }
+
+  if (vinculo) {
+    vinculo.addEventListener("change", togglePasswords);
+    togglePasswords(); // inicial
+  }
+});
+</script>
+
+<!-- OCULTA/VER CONTRASEÑA POR VINCULO EN MODAL EDITAR -->
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const tipoSelect = document.getElementById("edit_tipo");
+  const passBlocks = document.querySelectorAll("#modalEditarUsuario .password-block");
+  const pass1 = document.getElementById("edit_password1");
+  const pass2 = document.getElementById("edit_password2");
+
+  function togglePasswords() {
+    const v = (tipoSelect.value || "").toLowerCase();
+    const interno = v === "interno";
+    passBlocks.forEach(el => el.style.display = interno ? "" : "none");
+
+    // limpiar si es externo
+    if (!interno) {
+      if (pass1) pass1.value = "";
+      if (pass2) pass2.value = "";
+    }
+  }
+
+  if (tipoSelect) {
+    tipoSelect.addEventListener("change", togglePasswords);
+    togglePasswords(); // inicial cuando se abre
+  }
+});
+</script>
 
 {% endblock %}

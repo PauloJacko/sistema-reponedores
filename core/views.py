@@ -3,16 +3,18 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from .forms import EmailLoginForm, UsuarioUpdateForm, UsuarioCreateForm, ProductoCreateForm, ProductoUpdateForm, ProductoForm, ClienteForm, SucursalForm, CategoriaForm, UnidadForm
-from .models import Usuario, Producto, Cliente, Sucursal, Reposicion, Rol, Categoria, Unidad, Region, Comuna, BonoReponedor, ComisionFijaReponedor
+from .models import Usuario, Producto, Cliente, Sucursal, Reposicion, Rol, Categoria, Unidad, Region, Comuna, BonoReponedor, ComisionFijaReponedor, ReposicionArchivo, ReposicionProducto
 from django.views.decorators.http import require_POST
 from django.db.models.deletion import ProtectedError
 from django.db.models import Q, F, Count, Sum
 from django.db import transaction, IntegrityError
-from datetime import date
+from datetime import date, datetime
 from calendar import monthrange
 from django.urls import reverse
 from .forms_pagos import UpdateComisionFijaForm, BonoReponedorForm
 from decimal import Decimal
+from .decorators import role_required
+from django.utils import timezone
 
 def _next_or_clientes(request):
     return request.POST.get("next") or request.GET.get("next") or "clientes"
@@ -25,36 +27,52 @@ def base(request):
 #===== LOGIN/LOGOUT ======
 
 def login_view(request):
-
     next_url = request.GET.get("next") or request.POST.get("next")
-
     form = EmailLoginForm(request.POST or None)
+
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"].strip()
         password = form.cleaned_data["password"]
         remember = form.cleaned_data.get("remember_me", False)
 
-        user = authenticate(request, email=email, password=password)  # usa tu EmailBackend
+        user = authenticate(request, email=email, password=password)
         if user is None:
             messages.error(request, "Correo o contraseña incorrectos.")
         elif not user.is_active:
             messages.error(request, "Tu usuario está inactivo. Contacta al administrador.")
         else:
-            login(request, user)
-            # 'Recuérdame': 14 días o sesión hasta cerrar el navegador
-            request.session.set_expiry(60*60*24*14 if remember else 0)
-            return redirect(next_url or "router_dashboard")
+            if user.is_superuser:
+                login(request, user)
+                request.session.set_expiry(60*60*24*14 if remember else 0)
+                return redirect(next_url or "router_dashboard")
 
-    # GET o POST inválido -> mostrar formulario SIEMPRE
+            perfil = (Usuario.objects
+                      .filter(correo__iexact=user.email)
+                      .select_related("rol")
+                      .first())
+            if not perfil:
+                messages.error(request, "No se encontró un perfil asociado a tu correo. Contacta al administrador.")
+            elif not perfil.activo:
+                messages.error(request, "Tu perfil está inactivo. Contacta al administrador.")
+            elif (perfil.tipo_vinculo or "").strip().lower() != "interno":
+                messages.error(request, "Solo los usuarios internos pueden ingresar al sistema.")
+            else:
+                login(request, user)
+                request.session.set_expiry(60*60*24*14 if remember else 0)
+                return redirect(next_url or "router_dashboard")
+
     return render(request, "core/login.html", {"form": form, "next": next_url})
 
 @login_required
 def router_dashboard(request):
     u = request.user
     if u.is_superuser:
-        return redirect("dashboard")  # <-- ahora va a tu dashboard propio
+        return redirect("dashboard")
 
-    perfil = Usuario.objects.filter(correo__iexact=u.email).select_related("rol").first()
+    perfil = (Usuario.objects
+              .filter(correo__iexact=u.email)
+              .select_related("rol")
+              .first())
     if not perfil:
         logout(request)
         messages.error(request, "No se encontró un perfil asociado a tu correo. Contacta al administrador.")
@@ -65,16 +83,20 @@ def router_dashboard(request):
         messages.error(request, "Tu perfil está inactivo. Contacta al administrador.")
         return redirect("login")
 
+    if (perfil.tipo_vinculo or "").strip().lower() != "interno":
+        logout(request)
+        messages.error(request, "Solo los usuarios internos pueden ingresar al sistema.")
+        return redirect("login")
+
     rol = (perfil.rol.nombre or "").strip().lower()
     if   rol == "vendedor":
         return redirect("dashboard_vendedor")
-    elif rol == "reponedor":
-        return redirect("dashboard_reponedor")
-    elif rol == "operador":
-        return redirect("dashboard_operador")
+    elif rol in ("reponedor", "operador"):
+        return redirect("reposicion")
     else:
-        messages.warning(request, f"Rol desconocido: {perfil.rol.nombre}. Enviando a dashboard operador.")
-        return redirect("dashboard_operador")
+        logout(request)
+        messages.error(request, "Tu perfil no tiene permisos para acceder al sistema. Contacta al administrador.")
+        return redirect("login")
 
 #DASHBOARDS
 
@@ -90,17 +112,6 @@ def dashboard_superuser(request):
     }
     return render(request, "core/dashboards/dashboard.html", {"kpis": kpis})
 
-@login_required
-def dashboard_vendedor(request):
-    return render(request, "core/dashboards/vendedor.html")
-
-@login_required
-def dashboard_reponedor(request):
-    return render(request, "core/dashboards/reponedor.html")
-
-@login_required
-def dashboard_operador(request):
-    return render(request, "core/dashboards/operador.html")
 
 # USUARIOS/EDITAR/ELIMINAR
 
@@ -778,3 +789,285 @@ def bono_update(request, pk):
     url = reverse('pagos_historial', args=[bono.usuario_id])
     if q: url += f'?q={q}'
     return redirect(url)
+
+# ------------- REPOSICIÓN -------------
+
+
+MAX_LINEAS = 10
+
+@role_required(["Reponedor", "Operador"], solo_interno=True)
+def reposicion_view(request):
+    user = request.user
+    perfil = (Usuario.objects
+              .filter(correo__iexact=user.email)
+              .select_related("rol")
+              .first())
+    rol_label = (perfil.rol.nombre if perfil and perfil.rol else "").strip() or "—"
+    es_operador = rol_label.lower() == "operador"
+
+    # ---------- Datos para selects ----------
+    clientes = list(
+        Cliente.objects.filter(activo=True)
+        .order_by("nombre")
+        .values("id", "nombre")
+    )
+
+    sucursales = list(
+        Sucursal.objects.filter(activo=True)
+        .order_by("cliente__nombre", "nombre")
+        .values("id", "nombre", "direccion", "cliente_id")
+    )
+
+    unidades = list(
+        Unidad.objects.all()
+        .order_by("nombre")
+        .values("id", "nombre", "cantidad")
+    )
+
+    productos = list(
+        Producto.objects.filter(activo=True)
+        .select_related("unidad")
+        .order_by("nombre")
+        .values("id", "nombre", "sku", "unidad__nombre", "unidad__cantidad")
+    )
+    productos = [{
+        "id": p["id"],
+        "nombre": p["nombre"],
+        "sku": p["sku"],
+        "unidad_nombre": p["unidad__nombre"] or "",
+        "unidad_cantidad": p["unidad__cantidad"] or 1,
+    } for p in productos]
+
+    reponedores = []
+    if es_operador:
+        reps_qs = (Usuario.objects
+                   .filter(rol__nombre__iexact="Reponedor",
+                           activo=True,
+                           tipo_vinculo__iexact="Interno")
+                   .order_by("apellido", "nombre")
+                   .values("id", "nombre", "apellido", "correo"))
+        reponedores = [{
+            "id": r["id"],
+            "correo": r["correo"],
+            "nombre_completo": f'{r["nombre"]} {r["apellido"]}'.strip(),
+        } for r in reps_qs]
+
+    # ---------- POST ----------
+    if request.method == "POST":
+        reponedor_id = request.POST.get("reponedor_id")
+        cliente_id   = request.POST.get("cliente_id")
+        sucursal_id  = request.POST.get("sucursal_id")
+        fecha_str    = request.POST.get("fecha")
+        comentario   = (request.POST.get("comentario") or "").strip()
+
+        # === GEO === (opcionales)
+        lat_str = request.POST.get("latitud") or ""
+        lng_str = request.POST.get("longitud") or ""
+        try:
+            lat_val = float(lat_str) if lat_str else None
+        except Exception:
+            lat_val = None
+        try:
+            lng_val = float(lng_str) if lng_str else None
+        except Exception:
+            lng_val = None
+        # === /GEO ===
+
+        # líneas (arrays)
+        prod_ids   = request.POST.getlist("producto_id[]") or request.POST.getlist("producto_id")
+        cantidades = request.POST.getlist("cantidad[]")    or request.POST.getlist("cantidad")
+        unidad_ids = request.POST.getlist("unidad_id[]")   or request.POST.getlist("unidad_id")
+
+        if not es_operador:
+            reponedor_id = str(perfil.id)
+
+        # Cabecera obligatoria
+        if not (reponedor_id and sucursal_id and fecha_str):
+            messages.error(request, "Faltan campos obligatorios (reponedor, fecha, sucursal).")
+            return redirect("reposicion")
+
+        # Validar reponedor elegido por operador
+        if es_operador:
+            rep_ok = Usuario.objects.filter(
+                id=reponedor_id,
+                rol__nombre__iexact="Reponedor",
+                activo=True,
+                tipo_vinculo__iexact="Interno",
+            ).exists()
+            if not rep_ok:
+                messages.error(request, "El reponedor seleccionado no es válido.")
+                return redirect("reposicion")
+
+        # Fecha
+        try:
+            fecha_obj = datetime.fromisoformat(fecha_str).date()
+        except Exception:
+            messages.error(request, "La fecha enviada no es válida.")
+            return redirect("reposicion")
+
+        # Sucursal
+        suc = get_object_or_404(Sucursal, pk=sucursal_id, activo=True)
+        if cliente_id and int(cliente_id) != suc.cliente_id:
+            messages.error(request, "La sucursal no corresponde al cliente seleccionado.")
+            return redirect("reposicion")
+
+        # Parsear líneas
+        lineas = []
+        total_lineas_enviadas = max(len(prod_ids), len(cantidades), len(unidad_ids))
+        for i in range(total_lineas_enviadas):
+            pid = (prod_ids[i] if i < len(prod_ids) else "").strip()
+            qty = (cantidades[i] if i < len(cantidades) else "").strip()
+            uid = (unidad_ids[i] if i < len(unidad_ids) else "").strip()
+
+            # Salta filas vacías
+            if not pid and not qty and not uid:
+                continue
+
+            # Producto requerido por fila
+            if not pid:
+                messages.error(request, f"Línea {i+1}: debes seleccionar un producto.")
+                return redirect("reposicion")
+
+            # Cantidad requerida (>= 0)
+            try:
+                qty_int = int(qty)
+                if qty_int < 0:
+                    raise ValueError()
+            except Exception:
+                messages.error(request, f"Línea {i+1}: la cantidad debe ser un entero ≥ 0.")
+                return redirect("reposicion")
+
+            # Producto activo
+            prod = Producto.objects.filter(id=pid, activo=True).select_related("unidad").first()
+            if not prod:
+                messages.error(request, f"Línea {i+1}: producto inválido o inactivo.")
+                return redirect("reposicion")
+
+            # Unidad (opcional pero si viene debe existir)
+            unidad_obj = None
+            if uid:
+                unidad_obj = Unidad.objects.filter(id=uid).first()
+                if not unidad_obj:
+                    messages.error(request, f"Línea {i+1}: unidad inválida.")
+                    return redirect("reposicion")
+
+            lineas.append((prod, unidad_obj, qty_int))
+
+        if not lineas:
+            messages.error(request, "Debes ingresar al menos un producto.")
+            return redirect("reposicion")
+
+        if len(lineas) > MAX_LINEAS:
+            messages.error(request, f"Máximo {MAX_LINEAS} productos por reposición.")
+            return redirect("reposicion")
+
+        files = request.FILES.getlist("archivos")
+
+        try:
+            with transaction.atomic():
+                # === GEO === armamos kwargs condicionales
+                geo_kwargs = {}
+                if lat_val is not None:
+                    geo_kwargs["latitud"] = lat_val
+                if lng_val is not None:
+                    geo_kwargs["longitud"] = lng_val
+                # === /GEO ===
+
+                repo = Reposicion.objects.create(
+                    fecha=fecha_obj,
+                    observacion=comentario,
+                    sucursal=suc,
+                    reponedor_id=reponedor_id,
+                    **geo_kwargs,  # guarda geo si vino
+                )
+
+                # Adjuntos (si usas ReposicionArchivo)
+                for f in files:
+                    ctype = (getattr(f, "content_type", "") or "").lower()
+                    if ctype.startswith("image/"):
+                        tipo = "imagen"
+                    elif ctype == "application/pdf":
+                        tipo = "pdf"
+                    else:
+                        tipo = "otro"
+
+                    ReposicionArchivo.objects.create(
+                        reposicion=repo,
+                        archivo=f,
+                        nombre=getattr(f, "name", ""),
+                        tipo=tipo,
+                    )
+
+                # Crear líneas
+                objs = [
+                    ReposicionProducto(
+                        reposicion=repo,
+                        producto=prod,
+                        unidad=unidad_obj,
+                        cantidad=qty,
+                    )
+                    for (prod, unidad_obj, qty) in lineas
+                ]
+                ReposicionProducto.objects.bulk_create(objs)
+
+            messages.success(request, f"Reposición #{repo.id} registrada con {len(lineas)} producto(s).")
+        except Exception as e:
+            messages.error(request, f"Error al guardar la reposición: {e}")
+
+        return redirect("reposicion")
+
+    # ---------- GET: listar reposiciones ----------
+    if es_operador and (rep_q := request.GET.get("rep")):
+        filtro_reponedor_id = rep_q
+    else:
+        filtro_reponedor_id = perfil.id
+
+    repos_qs = (Reposicion.objects
+                .filter(reponedor_id=filtro_reponedor_id)
+                .select_related("sucursal__cliente")
+                .prefetch_related("archivos", "lineas__producto__unidad", "lineas__unidad")
+                .order_by("-fecha", "-id"))
+
+    reposiciones = []
+    for r in repos_qs:
+        adj = [{"url": a.archivo.url, "nombre": a.nombre or a.archivo.name} for a in getattr(r, "archivos", []).all()]
+        lineas = []
+        for ln in r.lineas.all():
+            # Texto: "10 Cajas x 50 — Producto X"
+            u_nom = getattr(ln.unidad, "nombre", "") or getattr(ln.producto.unidad, "nombre", "")
+            u_qty = getattr(ln.unidad, "cantidad", None) or getattr(ln.producto.unidad, "cantidad", None)
+            unidad_txt = f' {u_nom}' + (f' x {u_qty}' if u_qty else '') if u_nom else ''
+            lineas.append(f'{ln.cantidad}{unidad_txt} — {ln.producto.nombre}')
+        reposiciones.append({
+            "fecha": r.fecha,
+            "sucursal_nombre": r.sucursal.nombre,
+            "sucursal_direccion": r.sucursal.direccion,
+            "comentario": r.observacion,
+            "estado": "pendiente",
+            "archivos": adj,
+            "lineas_resumen": lineas,
+            "ver_url": "#",
+            "borrar_url": "#",
+            "puede_borrar": es_operador or (perfil and perfil.id == r.reponedor_id),
+            # === GEO === expón lat/lng para usar en el front (modal o link)
+            "latitud": getattr(r, "latitud", None),
+            "longitud": getattr(r, "longitud", None),
+            # === /GEO ===
+        })
+
+    ctx = {
+        "rol_label": rol_label,
+        "es_operador": es_operador,
+        "reponedores": reponedores,
+        "usuario_actual": perfil,
+        "clientes": clientes,
+        "sucursales": sucursales,
+        "unidades": unidades,
+        "productos": productos,
+        "reposiciones": reposiciones,
+        "hoy": date.today().isoformat(),
+        "max_lineas": MAX_LINEAS,
+    }
+    return render(request, "core/reposicion/reposicion.html", ctx)
+
+

@@ -23,84 +23,94 @@ class EmailLoginForm(forms.Form):
 
 # CREACION Y EDICION DE USUARIOS
 
+AuthUser = get_user_model()
+
 class UsuarioCreateForm(forms.ModelForm):
+    # Campos de contraseña NO del modelo Usuario, solo para crear auth.User si es interno
     password1 = forms.CharField(
         label="Contraseña",
-        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+        required=False
     )
     password2 = forms.CharField(
         label="Repetir contraseña",
-        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+        required=False
     )
 
     class Meta:
         model = Usuario
-        fields = ["nombre", "apellido", "correo", "telefono", "tipo_vinculo", "rol", "activo", "foto"]
+        fields = ["nombre", "apellido", "correo", "telefono", "rol", "tipo_vinculo", "activo", "foto"]
         widgets = {
             "nombre": forms.TextInput(attrs={"class": "form-control"}),
             "apellido": forms.TextInput(attrs={"class": "form-control"}),
-            "correo": forms.EmailInput(attrs={"class": "form-control", "autocomplete": "email"}),
-            "telefono": forms.TextInput(attrs={"class": "form-control", "autocomplete": "tel"}),
-            "tipo_vinculo": forms.Select(attrs={"class": "form-select"}),
+            "correo": forms.EmailInput(attrs={"class": "form-control"}),
+            "telefono": forms.TextInput(attrs={"class": "form-control"}),
             "rol": forms.Select(attrs={"class": "form-select"}),
-            "activo": forms.CheckboxInput(attrs={"class": "form-check-input"}),
-            "foto": forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
+            "tipo_vinculo": forms.Select(attrs={"class": "form-select"}),  # choices: Interno / Externo
+            "foto": forms.ClearableFileInput(attrs={"class": "form-control"}),
         }
-        labels = {
-            "nombre": "Nombre",
-            "apellido": "Apellido",
-            "correo": "Correo",
-            "telefono": "Teléfono",
-            "tipo_vinculo": "Tipo de vínculo",
-            "rol": "Rol",
-            "activo": "Activo",
-            "foto": "Foto (opcional)",
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["rol"].queryset = Rol.objects.exclude(
-            Q(nombre__iexact="admin") | Q(nombre__iexact="administrador")
-        ).order_by("nombre")
 
     def clean(self):
         cleaned = super().clean()
+        tipo = (cleaned.get("tipo_vinculo") or "").strip().lower()
         p1 = cleaned.get("password1")
         p2 = cleaned.get("password2")
-        correo = cleaned.get("correo")
 
-        if p1 != p2:
-            self.add_error("password2", "Las contraseñas no coinciden.")
-        if p1:
-            validate_password(p1)
-
-        # Evitar colisión en auth_user.username si usaremos el correo como username
-        if correo and User.objects.filter(username=correo).exists():
-            self.add_error("correo", "Ya existe un usuario de autenticación con este correo (username).")
-
+        if tipo == "interno":
+            # Para internos, la contraseña es obligatoria
+            if not p1 or not p2:
+                raise forms.ValidationError("Para usuarios internos, la contraseña es obligatoria.")
+            if p1 != p2:
+                raise forms.ValidationError("Las contraseñas no coinciden.")
+        else:
+            # Para externos, asegúrate de que NO se esté intentando setear password
+            if p1 or p2:
+                raise forms.ValidationError("Los usuarios externos no requieren contraseña.")
         return cleaned
 
-    @transaction.atomic
     def save(self, commit=True):
+        """
+        Crea/actualiza el perfil Usuario y, si es INTERNO, asegura un auth.User con ese correo.
+        Si es EXTERNO, NO crea auth.User (o lo desactiva si existiera).
+        """
         usuario = super().save(commit=False)
-        correo = self.cleaned_data["correo"]
-        password = self.cleaned_data["password1"]
+        correo = (self.cleaned_data.get("correo") or "").strip()
+        tipo = (self.cleaned_data.get("tipo_vinculo") or "").strip().lower()
+        activo = bool(self.cleaned_data.get("activo"))
 
-        # Crear auth user
-        user = User(
-            username=correo,          # usamos correo como username
-            email=correo,
-            first_name=usuario.nombre,
-            last_name=usuario.apellido,
-            is_active=usuario.activo,
-        )
-        user.set_password(password)
-        user.save()
-
-        usuario.auth_user = user
         if commit:
             usuario.save()
-            self.save_m2m()
+
+        # Sincronización con auth.User
+        try:
+            auth_user = AuthUser.objects.filter(email__iexact=correo).first()
+            if tipo == "interno":
+                # Debe existir y estar activo con contraseña
+                if not auth_user:
+                    # username puede ser el email, o genera uno
+                    auth_user = AuthUser.objects.create(
+                        username=correo,
+                        email=correo,
+                        is_active=activo,
+                    )
+                # Setear/actualizar password
+                password = self.cleaned_data.get("password1")
+                if password:
+                    auth_user.set_password(password)
+                auth_user.is_active = activo
+                auth_user.save()
+            else:
+                # Externo: no debe poder entrar (opciones)
+                # a) No crear auth_user si no existe
+                # b) Si existía, lo desactivamos por seguridad
+                if auth_user:
+                    auth_user.is_active = False
+                    auth_user.save()
+        except Exception:
+            # Evitar romper el flujo por errores de sync; puedes loguearlo
+            pass
+
         return usuario
 
 

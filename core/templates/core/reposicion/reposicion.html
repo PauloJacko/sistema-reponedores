@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>Reposiciones</title>
+
+  <!-- Bootstrap & Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
+
+  <!-- Alertify (CSS + tema por defecto) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/alertify.min.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/themes/default.min.css"/>
+
+  <style>
+    :root{
+      --bg: #f7f8fa;
+      --fg: #222;
+      --muted:#6b7280;
+      --card:#fff;
+      --bd: rgba(0,0,0,.06);
+      --soft: 0 6px 18px rgba(16,24,40,.06);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --tap: 44px; /* alto mínimo touch */
+    }
+
+    /* Tipografía y base */
+    html,body{height:100%}
+    body{
+      background: var(--bg);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji","Segoe UI Emoji";
+    }
+
+    /* Header minimal */
+    .app-header{
+      position: sticky; top: 0; z-index: 10;
+      background: var(--card); border-bottom:1px solid var(--bd);
+      backdrop-filter: saturate(140%) blur(8px);
+    }
+    .app-header .container{
+      padding-block: .5rem !important;
+    }
+    .app-title{
+      display:flex; align-items:center; gap:.5rem; font-weight:600;
+    }
+    .app-subtle{ color: var(--muted); }
+
+    /* Cards minimalistas */
+    .card{
+      border:0; box-shadow: var(--soft);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .card .card-body{ padding: 14px; }
+
+    /* Controles */
+    .form-label{ font-size:.9rem; color:var(--muted); margin-bottom:.35rem; }
+    .form-control, .form-select, .btn{
+      border-radius: var(--radius-sm);
+      min-height: var(--tap);
+    }
+    .btn{ font-weight:600; }
+    .btn-outline-secondary{ border-color:#d1d5db; color:#374151; }
+    .btn-outline-secondary:hover{ background:#f3f4f6; }
+    .btn-warning.text-dark{ font-weight:700; }
+
+    /* Dropdown ancho total en móvil */
+    .dropdown-menu{
+      width: 100%; border-radius: var(--radius-sm);
+      border:1px solid #e5e7eb;
+    }
+
+    /* Lista de archivos */
+    .file-list{ font-size:.9rem; }
+    .file-item{
+      display:flex; align-items:center; justify-content:space-between;
+      border:1px dashed #e5e7eb; border-radius: var(--radius-sm);
+      padding:.6rem .75rem; margin-bottom:.5rem; background:#fff;
+    }
+
+    /* Fila de producto (card interna) */
+    .linea-item{
+      border:1px solid #eef0f3; border-radius: var(--radius-sm);
+      box-shadow: 0 1px 6px rgba(0,0,0,.04);
+      background:#fff;
+    }
+
+    /* Tabla compacta y legible en móvil */
+    .table{
+      --bs-table-bg: transparent;
+    }
+    .table thead th{
+      font-size:.8rem; color:var(--muted);
+      border-bottom:1px solid #eef0f3;
+    }
+    .table td, .table th{ vertical-align: middle; }
+
+    /* Chips/badges */
+    .badge.text-bg-light{
+      background:#f3f4f6 !important; color:#374151 !important;
+      border:1px solid #e5e7eb;
+    }
+
+    /* Espaciados del main */
+    main.container{ padding-block: 14px; }
+
+    /* Botones de archivos a dos filas en móvil muy estrecho */
+    @media (max-width: 380px){
+      .files-grid{ display:grid; grid-template-columns:1fr; gap:.5rem; }
+    }
+
+    /* Optimiza tap targets */
+    .btn i{ font-size:1.05rem; }
+
+    /* Reduce márgenes verticales en móvil */
+    @media (max-width: 576px){
+      h5{ font-size:1.05rem; margin:0; }
+      .mb-3{ margin-bottom: .9rem !important; }
+      .mt-2{ margin-top: .5rem !important; }
+      .mt-3{ margin-top: .9rem !important; }
+    }
+
+    /* ---------- Modal bonito ---------- */
+.modal-backdrop.show { opacity: .25; }
+.modal-elevated {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.16);
+  overflow: hidden;
+}
+.modal-hero{
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-bottom: 1px solid #eef0f3;
+  padding: 12px 16px;
+}
+.modal-hero-wrap{ display:flex; align-items:center; gap:.75rem; }
+.modal-hero-icon{
+  width:38px; height:38px; border-radius:10px;
+  display:grid; place-items:center;
+  background:#f1f5f9; color:#0f172a; font-size:1.1rem;
+  box-shadow: inset 0 0 0 1px #e5e7eb;
+}
+.modal-hero-title{ font-weight:700; line-height:1.2; }
+.modal-hero-sub{ font-size:.82rem; color:#6b7280; margin-top:2px; }
+
+.modal-body{ background:#fff; padding: 14px 16px; }
+
+/* “Key-value” arriba (sucursal/dirección) */
+.kv-row{ display:flex; gap:.6rem; align-items:flex-start; }
+.kv-ico{
+  width:32px; height:32px; border-radius:9px;
+  display:grid; place-items:center;
+  background:#f0fdf4; color:#166534; font-size:1rem;
+  border:1px solid #dcfce7;
+}
+.kv-title{ font-weight:600; }
+.kv-sub{ font-size:.85rem; color:#6b7280; }
+
+/* Secciones */
+.modal-section{
+  border:1px solid #eef0f3;
+  border-radius:12px;
+  padding:10px 12px;
+  background:#fcfcfd;
+  margin-top:10px;
+}
+.modal-section .sec-title{
+  display:flex; align-items:center; gap:.5rem;
+  font-size:.9rem; font-weight:600; color:#111827; margin-bottom:.4rem;
+}
+.modal-section .sec-title i{ opacity:.85; }
+
+/* Productos en lista */
+#mLineas{ margin:0; }
+#mLineas li{ margin:.25rem 0; }
+
+/* Archivos: chips consistentes */
+#mArchivos .badge{
+  border:1px solid #e5e7eb !important;
+  background:#f8fafc !important;
+  color:#111827 !important;
+}
+
+
+.modal-footer{ border-top:1px solid #eef0f3; }
+#mEstado.badge{ padding:.5rem .6rem; font-weight:600; }
+
+
+.app-header #logout-btn{
+  min-height: 32px;         
+  padding: .25rem .6rem;      
+  line-height: 1.2;
+}
+  </style>
+</head>
+<body>
+
+  <!-- Header mínimo -->
+  <header class="app-header">
+    <div class="container d-flex align-items-center justify-content-between">
+      <div class="app-title">
+        <i class="ri-refresh-line"></i>
+        <span>Reposiciones</span>
+        <span class="app-subtle small d-none d-sm-inline">· {{ rol_label }}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small app-subtle d-none d-sm-inline">{{ request.user.email }}</span>
+        <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-danger">
+          <i class="ri-logout-box-r-line"></i> Salir
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Mensajes -->
+    {% if messages %}
+      <div id="messages" class="mb-3">
+        {% for m in messages %}
+          <div class="alert alert-{{ m.tags }} mb-2 py-2 px-3 small">{{ m }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Formulario de carga -->
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5 class="mb-2 d-flex align-items-center gap-2">
+          <i class="ri-upload-2-line"></i> Subir reposiciones
+        </h5>
+
+        <form id="formReposicion" method="post" enctype="multipart/form-data" class="row g-3">
+          {% csrf_token %}
+          <!-- Geo (oculta) -->
+          <input type="hidden" name="latitud"   id="geo_lat">
+          <input type="hidden" name="longitud"  id="geo_lng">
+
+          {% if es_operador %}
+          <div class="col-12 col-md-6">
+            <label class="form-label">Reponedor</label>
+            <select name="reponedor_id" id="reponedor_id" class="form-select" required>
+              <option value="" disabled selected>— Selecciona reponedor —</option>
+              {% for rep in reponedores %}
+                <option value="{{ rep.id }}">{{ rep.nombre_completo }} ({{ rep.correo }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% else %}
+          <input type="hidden" name="reponedor_id" value="{{ usuario_actual.id }}">
+          {% endif %}
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">Fecha</label>
+            <input type="date" name="fecha" class="form-control" required value="{{ hoy }}">
+          </div>
+
+          <!-- Cliente -->
+          <div class="col-12 col-md-6">
+            <label class="form-label">Cliente</label>
+
+            <div class="dropdown w-100" id="clienteDropdown">
+              <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center"
+                      type="button" data-bs-toggle="dropdown" aria-expanded="false" id="btnCliente">
+                <span id="clienteLabel">— Selecciona cliente —</span>
+                <i class="ri-arrow-down-s-line"></i>
+              </button>
+              <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+                <input type="text" class="form-control form-control-sm mb-2" placeholder="Buscar cliente..."
+                       id="searchCliente" autocomplete="off">
+                <div id="clienteMenuItems"></div>
+              </div>
+            </div>
+
+            <select name="cliente_id" id="cliente_id" class="form-select d-none" required disabled>
+              <option value="" selected disabled>— Selecciona cliente —</option>
+              {% for c in clientes %}
+                <option value="{{ c.id }}">{{ c.nombre }}</option>
+              {% endfor %}
+            </select>
+            <div class="invalid-feedback d-block d-none small" id="clienteError">Selecciona un cliente.</div>
+          </div>
+
+          <!-- Sucursal -->
+          <div class="col-12 col-md-6">
+            <label class="form-label">Sucursal</label>
+
+            <div class="dropdown w-100" id="sucursalDropdown">
+              <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center"
+                      type="button" data-bs-toggle="dropdown" aria-expanded="false" id="btnSucursal" disabled>
+                <span id="sucursalLabel">— Selecciona cliente primero —</span>
+                <i class="ri-arrow-down-s-line"></i>
+              </button>
+              <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+                <input type="text" class="form-control form-control-sm mb-2" placeholder="Buscar sucursal..."
+                       id="searchSucursal" autocomplete="off">
+                <div id="sucursalMenuItems"></div>
+              </div>
+            </div>
+
+            <select name="sucursal_id" id="sucursal_id" class="form-select d-none" required disabled>
+              <option value="" selected>—</option>
+            </select>
+            <div class="invalid-feedback d-block d-none small" id="sucursalError">Selecciona una sucursal.</div>
+          </div>
+
+          <!-- Productos -->
+          <div class="col-12">
+            <label class="form-label">Productos a reponer</label>
+
+            <div id="lineasContainer" class="vstack gap-2"></div>
+
+            <div class="d-flex justify-content-between align-items-center mt-1">
+              <small class="app-subtle">Máximo {{ max_lineas }} productos por envío.</small>
+              <button type="button" id="btnAddLinea" class="btn btn-sm btn-outline-secondary">
+                <i class="ri-add-line"></i> Agregar
+              </button>
+            </div>
+          </div>
+
+          <!-- Template de fila -->
+          <template id="tplLinea">
+            <div class="card p-3 linea-item" data-linea="">
+              <div class="row g-2 align-items-end">
+                <div class="col-12">
+                  <label class="form-label">Producto</label>
+                  <div class="dropdown w-100">
+                    <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center btnProd"
+                            type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                      <span class="prodLabel">— Selecciona producto —</span>
+                      <i class="ri-arrow-down-s-line"></i>
+                    </button>
+                    <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+                      <input type="text" class="form-control form-control-sm mb-2 inputSearchProd"
+                             placeholder="Buscar nombre o SKU..." autocomplete="off">
+                      <div class="menuProdItems"></div>
+                    </div>
+                  </div>
+                  <select name="producto_id[]" class="form-select d-none selProd" required disabled>
+                    <option value="" selected disabled>—</option>
+                    {% for p in productos %}
+                      <option value="{{ p.id }}">{{ p.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                  <div class="invalid-feedback d-block d-none errProd small">Selecciona un producto.</div>
+                </div>
+
+                <div class="col-6">
+                  <label class="form-label">Cantidad</label>
+                  <input type="number" name="cantidad[]" class="form-control inputCant" inputmode="numeric" min="0" step="1"
+                         placeholder="Ej: 10" required>
+                </div>
+
+                <div class="col-6">
+                  <label class="form-label">Unidad</label>
+                  <select name="unidad_id[]" class="form-select selUnidad">
+                    <option value="">(sin unidad)</option>
+                    {% for u in unidades %}
+                      <option value="{{ u.id }}" data-cant="{{ u.cantidad }}">{{ u.nombre }} (x{{ u.cantidad }})</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="col-12 d-grid">
+                  <button type="button" class="btn btn-outline-danger btnDelLinea">
+                    <i class="ri-delete-bin-line me-1"></i> Quitar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Comentario -->
+          <div class="col-12">
+            <label class="form-label">Comentario (opcional)</label>
+            <textarea name="comentario" class="form-control" rows="2" placeholder="Notas sobre esta reposición..."></textarea>
+          </div>
+
+          <!-- Evidencias -->
+          <div class="col-12">
+            <label class="form-label d-flex align-items-center gap-1">
+              Evidencias (fotos/PDF)
+            </label>
+
+            <div class="card p-3">
+              <div class="files-grid d-grid gap-2">
+                <label class="btn btn-warning text-dark mb-0 w-100" id="btnCamara">
+                  <i class="ri-camera-3-line me-1"></i> Tomar foto
+                  <input type="file" id="archivo_cam" name="archivos" class="d-none"
+                         accept="image/*" capture="environment" multiple>
+                </label>
+
+                <label class="btn btn-outline-primary mb-0 w-100">
+                  <i class="ri-image-add-line me-1"></i> Elegir desde galería
+                  <input type="file" id="archivo" name="archivos" class="d-none"
+                         multiple accept="image/*,.pdf">
+                </label>
+              </div>
+
+              <small class="app-subtle d-block mt-2" id="notaDesktop" style="display:none;">
+                Desde un computador no se puede abrir la cámara.
+              </small>
+
+              <div id="fileList" class="file-list mt-2 text-start"></div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <button id="btnSubir" type="button" class="btn btn-warning text-dark w-100">
+              <i class="ri-upload-cloud-2-line me-1"></i> Subir
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+<!-- Listado de reposiciones -->
+<div class="card">
+  <div class="card-body">
+    <h6 class="mb-2 d-flex align-items-center gap-2">
+      <i class="ri-history-line"></i> Mis reposiciones
+    </h6>
+
+    {% if reposiciones %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Sucursal</th>
+              <th>Archivos</th>
+              <th>Estado</th>
+              <th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in reposiciones %}
+            <tr>
+              <!-- Fecha -->
+              <td>{{ r.fecha|date:"d/m/Y" }}</td>
+
+              <!-- Sucursal -->
+              <td>
+                <div class="fw-semibold">{{ r.sucursal_nombre }}</div>
+                {% if r.sucursal_direccion %}
+                  <div class="small app-subtle">{{ r.sucursal_direccion }}</div>
+                {% endif %}
+                {% if r.lineas_resumen %}
+                  <div class="small mt-1">
+                    {% for ln in r.lineas_resumen %}
+                      <div>• {{ ln }}</div>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </td>
+
+              <!-- Archivos (IMPORTANTE: class repo-archivos) -->
+              <td class="repo-archivos">
+                {% if r.archivos and r.archivos|length > 0 %}
+                  {% for a in r.archivos %}
+                    <a href="{{ a.url }}" target="_blank" class="badge text-bg-light text-decoration-none">
+                      <i class="ri-attachment-line"></i> {{ a.nombre }}
+                    </a>
+                  {% endfor %}
+                {% else %}
+                  <span class="app-subtle small">—</span>
+                {% endif %}
+              </td>
+
+              <!-- Estado -->
+              <td>
+                {% if r.estado == "aprobada" %}
+                  <span class="badge text-bg-success">Aprobada</span>
+                {% elif r.estado == "rechazada" %}
+                  <span class="badge text-bg-danger">Rechazada</span>
+                {% else %}
+                  <span class="badge text-bg-light">Pendiente</span>
+                {% endif %}
+              </td>
+
+              <!-- Acciones (botón que abre el modal) -->
+              <td class="text-end">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary btnVerRepo"
+                        data-fecha="{{ r.fecha|date:'d/m/Y' }}"
+                        data-sucursal="{{ r.sucursal_nombre|escape }}"
+                        data-direccion="{{ r.sucursal_direccion|default:''|escape }}"
+                        data-comentario="{{ r.comentario|default:''|escape }}"
+                        data-estado="{{ r.estado|default:'pendiente'|escape }}"
+                        data-lineas="{% for ln in r.lineas_resumen %}{{ ln|escape }}{% if not forloop.last %}||{% endif %}{% endfor %}">
+                  <i class="ri-eye-line"></i>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="app-subtle mb-0">Aún no hay reposiciones.</p>
+    {% endif %}
+  </div>
+</div>
+<!-- Modal de vista previa de reposición -->
+
+<!-- Modal detalle reposición -->
+<div class="modal fade" id="repoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-elevated">
+      <div class="modal-header modal-hero">
+        <div class="modal-hero-wrap">
+          <span class="modal-hero-icon"><i class="ri-clipboard-line"></i></span>
+          <div>
+            <div class="modal-hero-title">Reposición</div>
+            <div class="modal-hero-sub" id="mFecha">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Sucursal / Dirección -->
+        <div class="kv-row">
+          <span class="kv-ico"><i class="ri-store-2-line"></i></span>
+          <div>
+            <div id="mSucursal" class="kv-title">—</div>
+            <div id="mDireccion" class="kv-sub">—</div>
+          </div>
+        </div>
+
+        <!-- Productos -->
+        <div class="modal-section">
+          <div class="sec-title"><i class="ri-shopping-bag-2-line"></i><span>Productos</span></div>
+          <ul id="mLineas" class="mb-0 ps-3"></ul>
+        </div>
+
+        <!-- Comentario -->
+        <div class="modal-section">
+          <div class="sec-title"><i class="ri-sticky-note-line"></i><span>Comentario</span></div>
+          <div id="mComentario" class="small">—</div>
+        </div>
+
+        <!-- Archivos -->
+        <div class="modal-section">
+          <div class="sec-title"><i class="ri-attachment-2"></i><span>Archivos</span></div>
+          <div id="mArchivos" class="d-flex flex-wrap gap-1 small">—</div>
+        </div>
+      </div>
+
+      <div class="modal-footer d-flex justify-content-between">
+        <span id="mEstado" class="badge text-bg-light">Pendiente</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+    </main>
+
+  <!-- Bootstrap + Alertify -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/alertify.min.js"></script>
+
+  <!-- Datos iniciales -->
+  <script>
+    window.APPDATA = {
+      CLIENTES:   {{ clientes|safe }},
+      SUCURSALES: {{ sucursales|safe }},
+      PRODUCTOS:  {{ productos|safe }},
+      UNIDADES:   {{ unidades|safe }},
+      MAX_LINEAS: {{ max_lineas|default:10 }}
+    };
+  </script>
+
+  <!-- Confirmación de logout -->
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.alertify) alertify.defaults.transition = "zoom";
+      const logoutBtn = document.getElementById("logout-btn");
+      if (logoutBtn && window.alertify) {
+        logoutBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          const href = this.getAttribute("href");
+          alertify.confirm(
+            `<div class="d-flex align-items-start gap-3">
+               <div>
+                 <h6 class="mb-1">Cerrar sesión</h6>
+                 <p class="mb-0 text-muted small">¿Deseas continuar?</p>
+               </div>
+             </div>`,
+            function(){ window.location.href = href; },
+            function(){}
+          ).set("title", "Confirmación").set("reverseButtons", true);
+        });
+      }
+    });
+  </script>
+
+  <!-- Vista previa de archivos -->
+  <script>
+    const inputGallery = document.getElementById('archivo');
+    const inputCamera  = document.getElementById('archivo_cam');
+    const list         = document.getElementById('fileList');
+
+    function allFiles() {
+      const out = [];
+      if (inputGallery?.files) out.push(...inputGallery.files);
+      if (inputCamera?.files)  out.push(...inputCamera.files);
+      return out;
+    }
+    function kb(n){ return (n/1024).toFixed(1); }
+
+    function renderList(files) {
+      list.innerHTML = '';
+      if (!files.length) {
+        list.innerHTML = '<span class="app-subtle small">No has seleccionado archivos aún.</span>';
+        return;
+      }
+      files.forEach(f => {
+        const row = document.createElement('div');
+        row.className = 'file-item';
+        const label = f.name || 'foto';
+        row.innerHTML = `
+          <span class="small text-truncate me-2" style="max-width:70%">${label}</span>
+          <span class="badge text-bg-light">${kb(f.size)} KB</span>`;
+        list.appendChild(row);
+      });
+    }
+
+    inputGallery?.addEventListener('change', () => renderList(allFiles()));
+    inputCamera?.addEventListener('change', () => renderList(allFiles()));
+  </script>
+
+  <!-- Cliente y Sucursal (dropdown con buscador) -->
+  <script>
+    const { CLIENTES, SUCURSALES } = window.APPDATA || { CLIENTES: [], SUCURSALES: [] };
+
+    const mapSucursales = SUCURSALES.reduce((acc, s) => {
+      (acc[s.cliente_id] ||= []).push(s);
+      return acc;
+    }, {});
+
+    const selCliente    = document.getElementById('cliente_id');
+    const btnCliente    = document.getElementById('btnCliente');
+    const clienteLabel  = document.getElementById('clienteLabel');
+    const clienteMenu   = document.getElementById('clienteMenuItems');
+    const searchCliente = document.getElementById('searchCliente');
+    const clienteError  = document.getElementById('clienteError');
+
+    const selSucursal    = document.getElementById('sucursal_id');
+    const btnSucursal    = document.getElementById('btnSucursal');
+    const sucursalLabel  = document.getElementById('sucursalLabel');
+    const sucursalMenu   = document.getElementById('sucursalMenuItems');
+    const searchSucursal = document.getElementById('searchSucursal');
+    const sucursalError  = document.getElementById('sucursalError');
+
+    let currentSucursales = [];
+
+    function buildClienteMenu(items) {
+      clienteMenu.innerHTML = '';
+      items.forEach(c => {
+        const a = document.createElement('a');
+        a.href = '#';
+        a.className = 'dropdown-item';
+        a.textContent = c.nombre;
+        a.dataset.value = c.id;
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          setCliente(c.id, c.nombre);
+          const DD = window.bootstrap && window.bootstrap.Dropdown;
+          if (DD) (DD.getInstance(btnCliente) || new DD(btnCliente)).hide();
+        });
+        clienteMenu.appendChild(a);
+      });
+    }
+    function filterClientes(q) {
+      q = (q || '').toLowerCase().trim();
+      const filtered = q ? CLIENTES.filter(c => c.nombre.toLowerCase().includes(q)) : CLIENTES;
+      buildClienteMenu(filtered);
+    }
+    function buildSucursalMenu(items) {
+      sucursalMenu.innerHTML = '';
+      items.forEach(s => {
+        const nombre = (s.nombre || '').trim();
+        const direccion = (s.direccion || '').trim();
+        const label = direccion ? `${nombre} — ${direccion}` : nombre;
+
+        const a = document.createElement('a');
+        a.href = '#';
+        a.className = 'dropdown-item';
+        a.textContent = label;
+        a.title = label;
+        a.dataset.value = s.id;
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          setSucursal(s.id, label);
+          const DD = window.bootstrap && window.bootstrap.Dropdown;
+          if (DD) (DD.getInstance(btnSucursal) || new DD(btnSucursal)).hide();
+        });
+        sucursalMenu.appendChild(a);
+      });
+    }
+    function filterSucursales(q) {
+      q = (q || '').toLowerCase().trim();
+      const filtered = q
+        ? currentSucursales.filter(s =>
+            (s.nombre || '').toLowerCase().includes(q) ||
+            (s.direccion || '').toLowerCase().includes(q)
+          )
+        : currentSucursales;
+      buildSucursalMenu(filtered);
+    }
+
+    function resetSucursalUI(placeholder = '— Selecciona cliente primero —') {
+      sucursalLabel.textContent = placeholder;
+      sucursalError?.classList.add('d-none');
+      buildSucursalMenu([]);
+      if (searchSucursal) searchSucursal.value = '';
+      if (btnSucursal) btnSucursal.disabled = true;
+
+      selSucursal.value = '';
+      selSucursal.disabled = true;
+      selSucursal.innerHTML = '';
+      const ph = document.createElement('option');
+      ph.value = ''; ph.textContent = '—'; ph.selected = true;
+      selSucursal.appendChild(ph);
+    }
+    function rebuildSucursalSelectOptions(items) {
+      selSucursal.innerHTML = '';
+      const ph = document.createElement('option');
+      ph.value = ''; ph.textContent = '—'; ph.selected = true;
+      selSucursal.appendChild(ph);
+      items.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = String(s.id);
+        opt.textContent = (s.nombre || '').trim();
+        selSucursal.appendChild(opt);
+      });
+    }
+
+    function setCliente(id, nombre) {
+      selCliente.disabled = false;
+      selCliente.value = String(id);
+      clienteLabel.textContent = nombre;
+      clienteError?.classList.add('d-none');
+      renderSucursales(parseInt(id, 10));
+    }
+    function renderSucursales(clienteId) {
+      currentSucursales = mapSucursales[clienteId] || [];
+      resetSucursalUI('— Selecciona sucursal —');
+      rebuildSucursalSelectOptions(currentSucursales);
+      if (currentSucursales.length > 0) {
+        buildSucursalMenu(currentSucursales);
+        if (btnSucursal) btnSucursal.disabled = false;
+      }
+    }
+    function setSucursal(id, label) {
+      selSucursal.disabled = false;
+      let opt = selSucursal.querySelector(`option[value="${id}"]`);
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = String(id); opt.textContent = label;
+        selSucursal.appendChild(opt);
+      }
+      selSucursal.value = String(id);
+      sucursalLabel.textContent = label;
+      sucursalError?.classList.add('d-none');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      buildClienteMenu(CLIENTES);
+
+      if (CLIENTES.length === 1) {
+        setCliente(CLIENTES[0].id, CLIENTES[0].nombre);
+      } else {
+        selCliente.disabled = true;
+      }
+
+      if (searchCliente && btnCliente) {
+        searchCliente.addEventListener('input', () => filterClientes(searchCliente.value));
+        btnCliente.addEventListener('click', () => setTimeout(() => searchCliente.focus(), 120));
+      }
+
+      resetSucursalUI();
+
+      if (searchSucursal && btnSucursal) {
+        searchSucursal.addEventListener('input', () => filterSucursales(searchSucursal.value));
+        btnSucursal.addEventListener('click', () => setTimeout(() => searchSucursal.focus(), 120));
+      }
+    });
+  </script>
+
+  <!-- Mostrar/ocultar botón de cámara según dispositivo -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const btnCamara   = document.getElementById('btnCamara');
+      const notaDesktop = document.getElementById('notaDesktop');
+
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const input = document.createElement('input');
+      input.type = 'file';
+      const supportsCaptureAttr = ('capture' in input);
+
+      if (!isMobile || !supportsCaptureAttr) {
+        if (btnCamara) btnCamara.style.display = 'none';
+        if (notaDesktop) notaDesktop.style.display = 'block';
+      }
+    });
+  </script>
+
+  <!-- Filas dinámicas de productos -->
+  <script>
+    const { PRODUCTOS, UNIDADES, MAX_LINEAS } = window.APPDATA || { PRODUCTOS: [], UNIDADES: [], MAX_LINEAS: 10 };
+
+    window.LINEAS_CONTAINER = document.getElementById('lineasContainer');
+    window.TPL_LINEA        = document.getElementById('tplLinea');
+    window.BTN_ADD_LINEA    = document.getElementById('btnAddLinea');
+
+    let lineaSeq = 0;
+
+    function safeHideDropdown(btnEl) {
+      const DD = window.bootstrap && window.bootstrap.Dropdown;
+      if (!DD) return;
+      (DD.getInstance(btnEl) || new DD(btnEl)).hide();
+    }
+    function buildProductoMenu(container, onPick) {
+      container.innerHTML = '';
+      PRODUCTOS.forEach(p => {
+        const label = `${p.nombre} (${p.sku})`;
+        const a = document.createElement('a');
+        a.href = '#'; a.className = 'dropdown-item';
+        a.textContent = label; a.title = label; a.dataset.value = p.id;
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          onPick(p, label);
+          const btn = container.closest('.dropdown').querySelector('.btnProd');
+          safeHideDropdown(btn);
+        });
+        container.appendChild(a);
+      });
+    }
+    function filterProductos(q, container) {
+      const items = container.querySelectorAll('.dropdown-item');
+      const needle = (q || '').toLowerCase().trim();
+      items.forEach(it => {
+        const txt = (it.textContent || '').toLowerCase();
+        it.style.display = (!needle || txt.includes(needle)) ? '' : 'none';
+      });
+    }
+    function addLinea() {
+      const lineasContainer = window.LINEAS_CONTAINER;
+      const tplLinea        = window.TPL_LINEA;
+
+      if (!tplLinea) return console.error('Falta <template id="tplLinea">');
+      if (lineasContainer.children.length >= MAX_LINEAS) return;
+
+      const node = tplLinea.content.cloneNode(true);
+      const root = node.querySelector('.linea-item');
+      root.dataset.linea = ++lineaSeq;
+
+      const btnProd     = root.querySelector('.btnProd');
+      const prodLabel   = root.querySelector('.prodLabel');
+      const menuWrap    = root.querySelector('.menuProdItems');
+      const inputSearch = root.querySelector('.inputSearchProd');
+      const selProd     = root.querySelector('.selProd');
+      const errProd     = root.querySelector('.errProd');
+      const btnDel      = root.querySelector('.btnDelLinea');
+
+      selProd.disabled = true;
+
+      buildProductoMenu(menuWrap, (p, label) => {
+        selProd.disabled = false;
+        selProd.value = String(p.id);
+        prodLabel.textContent = label;
+        errProd.classList.add('d-none');
+      });
+
+      inputSearch.addEventListener('input', () => filterProductos(inputSearch.value, menuWrap));
+      btnProd.addEventListener('click', () => setTimeout(() => inputSearch.focus(), 120));
+
+      btnDel.addEventListener('click', () => root.remove());
+
+      lineasContainer.appendChild(node);
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      addLinea();
+      window.BTN_ADD_LINEA?.addEventListener('click', () => addLinea());
+    });
+  </script>
+
+  <!-- Validación y envío -->
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      const form      = document.getElementById("formReposicion");
+      const btnSubir  = document.getElementById("btnSubir");
+
+      const selCliente    = document.getElementById('cliente_id');
+      const btnCliente    = document.getElementById('btnCliente');
+      const clienteErr    = document.getElementById('clienteError');
+      const searchCliente = document.getElementById('searchCliente');
+
+      const selSucursal    = document.getElementById('sucursal_id');
+      const btnSucursal    = document.getElementById('btnSucursal');
+      const sucursalErr    = document.getElementById('sucursalError');
+      const searchSucursal = document.getElementById('searchSucursal');
+
+      const lineasContainer = document.getElementById('lineasContainer');
+
+      if (!form || !btnSubir) return;
+
+      let confirmed = false;
+
+      btnSubir.addEventListener("click", function () {
+        if (confirmed) return;
+
+        const reenable = [];
+        if (selCliente && !selCliente.value && !selCliente.disabled) { selCliente.disabled = true; reenable.push(selCliente); }
+        if (selSucursal && !selSucursal.value && !selSucursal.disabled) { selSucursal.disabled = true; reenable.push(selSucursal); }
+        lineasContainer?.querySelectorAll('.linea-item').forEach(fila => {
+          const sp = fila.querySelector('.selProd');
+          if (sp && !sp.value && !sp.disabled) { sp.disabled = true; reenable.push(sp); }
+        });
+
+        if (!form.checkValidity()) {
+          form.reportValidity();
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+
+        if (!selCliente.value) {
+          clienteErr?.classList.remove('d-none');
+          const DD = window.bootstrap && window.bootstrap.Dropdown;
+          if (DD && btnCliente) (DD.getOrCreateInstance(btnCliente)).show();
+          setTimeout(() => searchCliente?.focus(), 120);
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+        if (!selSucursal.value) {
+          sucursalErr?.classList.remove('d-none');
+          const DD = window.bootstrap && window.bootstrap.Dropdown;
+          if (DD && btnSucursal) (DD.getOrCreateInstance(btnSucursal)).show();
+          setTimeout(() => searchSucursal?.focus(), 120);
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+
+        const filas = lineasContainer?.querySelectorAll('.linea-item') || [];
+        if (!filas.length) {
+          alert('Debes agregar al menos un producto.');
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+        for (const fila of filas) {
+          const selProd = fila.querySelector('.selProd');
+          const errProd = fila.querySelector('.errProd');
+          if (!selProd?.value) {
+            errProd?.classList.remove('d-none');
+            const DD = window.bootstrap && window.bootstrap.Dropdown;
+            if (DD) (DD.getOrCreateInstance(fila.querySelector('.btnProd'))).show();
+            reenable.forEach(el => el.disabled = false);
+            return;
+          }
+        }
+
+        const proceed = () => {
+          confirmed = true;
+          btnSubir.disabled = true;
+          btnSubir.innerHTML =
+            `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Subiendo...`;
+          form.submit();
+        };
+
+        if (window.alertify) {
+          alertify
+            .confirm(
+              `<div class="d-flex align-items-start gap-3">
+                 <div>
+                   <h6 class="mb-1">Subir reposiciones</h6>
+                   <p class="mb-0 text-muted small">¿Confirmas el envío?</p>
+                 </div>
+               </div>`,
+              proceed,
+              function () {}
+            )
+            .set("title", "Confirmación")
+            .set("reverseButtons", true);
+        } else {
+          if (confirm('¿Confirmas el envío de la reposición?')) proceed();
+        }
+      });
+    });
+  </script>
+
+  <!-- Cerrar alertas automáticamente -->
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      document.querySelectorAll('#messages .alert').forEach(function (a) {
+        setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 3000);
+      });
+    });
+  </script>
+
+<!-- Modal de vista previa de reposición -->
+
+<script>
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.btnVerRepo');
+    if (!btn) return;
+
+    const tr = btn.closest('tr');
+
+    // Campos básicos
+    document.getElementById('mFecha').textContent      = btn.dataset.fecha ? `· ${btn.dataset.fecha}` : '';
+    document.getElementById('mSucursal').textContent   = btn.dataset.sucursal || '—';
+    document.getElementById('mDireccion').textContent  = btn.dataset.direccion || '';
+    document.getElementById('mComentario').textContent = btn.dataset.comentario || '—';
+
+    // Estado (badge con colores)
+    const mEstado = document.getElementById('mEstado');
+    const est = (btn.dataset.estado || 'pendiente').toLowerCase();
+    mEstado.textContent = est.charAt(0).toUpperCase() + est.slice(1);
+    mEstado.className = 'badge';
+    if (est === 'aprobada') mEstado.classList.add('text-bg-success');
+    else if (est === 'rechazada') mEstado.classList.add('text-bg-danger');
+    else mEstado.classList.add('text-bg-light');
+
+    // Líneas (desde data-lineas separadas por ||)
+    const ul = document.getElementById('mLineas');
+    ul.innerHTML = '';
+    (btn.dataset.lineas || '')
+      .split('||')
+      .map(s => s.trim())
+      .filter(Boolean)
+      .forEach(txt => {
+        const li = document.createElement('li');
+        li.textContent = txt;
+        ul.appendChild(li);
+      });
+    if (!ul.children.length) {
+      const li = document.createElement('li'); li.textContent = '—';
+      ul.appendChild(li);
+    }
+
+    // Archivos: copia la celda de la fila
+    const archCell = tr.querySelector('.repo-archivos');
+    const archBox  = document.getElementById('mArchivos');
+    archBox.innerHTML = (archCell && archCell.innerHTML.trim()) ? archCell.innerHTML : '—';
+
+    // Mostrar modal
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('repoModal'));
+    modal.show();
+  });
+</script>
+
+<!-- Validación, captura de GEO y envío -->
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const form      = document.getElementById("formReposicion");
+    const btnSubir  = document.getElementById("btnSubir");
+
+    // selects ocultos (cliente/sucursal)
+    const selCliente    = document.getElementById('cliente_id');
+    const btnCliente    = document.getElementById('btnCliente');
+    const clienteErr    = document.getElementById('clienteError');
+    const searchCliente = document.getElementById('searchCliente');
+
+    const selSucursal    = document.getElementById('sucursal_id');
+    const btnSucursal    = document.getElementById('btnSucursal');
+    const sucursalErr    = document.getElementById('sucursalError');
+    const searchSucursal = document.getElementById('searchSucursal');
+
+    const lineasContainer = document.getElementById('lineasContainer');
+
+    // geo inputs
+    const geoLat = document.getElementById('geo_lat');
+    const geoLng = document.getElementById('geo_lng');
+    const geoAcc = document.getElementById('geo_acc');
+
+    if (!form || !btnSubir) return;
+
+    let confirmed = false;
+
+    // Helper: obtener posición como promesa
+    function getPosition(options = { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }) {
+      return new Promise((resolve) => {
+        if (!("geolocation" in navigator)) {
+          resolve({ ok:false, reason:"unsupported" });
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords || {};
+            resolve({ ok:true, lat: latitude, lng: longitude, acc: accuracy });
+          },
+          (err) => {
+            // err.code: 1 PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT
+            resolve({ ok:false, reason: err.code || "error" });
+          },
+          options
+        );
+      });
+    }
+
+    // Helper: setea botón en modo "cargando"
+    function setLoading(text){
+      btnSubir.disabled = true;
+      btnSubir.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> ${text}`;
+    }
+    function unsetLoading(){
+      btnSubir.disabled = false;
+      btnSubir.innerHTML = `<i class="ri-upload-cloud-2-line me-1"></i> Subir`;
+    }
+
+    btnSubir.addEventListener("click", async function () {
+      if (confirmed) return;
+
+      // --- BLINDAJE: deshabilitar selects ocultos vacíos antes del checkValidity ---
+      const reenable = [];
+      if (selCliente && !selCliente.value && !selCliente.disabled) { selCliente.disabled = true; reenable.push(selCliente); }
+      if (selSucursal && !selSucursal.value && !selSucursal.disabled) { selSucursal.disabled = true; reenable.push(selSucursal); }
+      lineasContainer?.querySelectorAll('.linea-item').forEach(fila => {
+        const sp = fila.querySelector('.selProd');
+        if (sp && !sp.value && !sp.disabled) { sp.disabled = true; reenable.push(sp); }
+      });
+
+      // 1) Validación HTML5
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+
+      // 2) Cliente/Sucursal (selects ocultos)
+      if (!selCliente.value) {
+        clienteErr?.classList.remove('d-none');
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnCliente) (DD.getOrCreateInstance(btnCliente)).show();
+        setTimeout(() => searchCliente?.focus(), 120);
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+      if (!selSucursal.value) {
+        sucursalErr?.classList.remove('d-none');
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnSucursal) (DD.getOrCreateInstance(btnSucursal)).show();
+        setTimeout(() => searchSucursal?.focus(), 120);
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+
+      // 3) Líneas de producto
+      const filas = lineasContainer?.querySelectorAll('.linea-item') || [];
+      if (!filas.length) {
+        alert('Debes agregar al menos un producto.');
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+      for (const fila of filas) {
+        const selProd = fila.querySelector('.selProd');
+        const errProd = fila.querySelector('.errProd');
+        if (!selProd?.value) {
+          errProd?.classList.remove('d-none');
+          const DD = window.bootstrap && window.bootstrap.Dropdown;
+          if (DD) (DD.getOrCreateInstance(fila.querySelector('.btnProd'))).show();
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+      }
+
+      // 4) Capturar GEO antes de confirmar
+      setLoading('Obteniendo ubicación...');
+      // limpia anteriores
+      if (geoLat) geoLat.value = '';
+      if (geoLng) geoLng.value = '';
+      if (geoAcc) geoAcc.value = '';
+
+      const geo = await getPosition();
+      if (geo.ok) {
+        if (geoLat) geoLat.value = String(geo.lat);
+        if (geoLng) geoLng.value = String(geo.lng);
+        if (geoAcc && typeof geo.acc !== 'undefined') geoAcc.value = String(Math.round(geo.acc));
+      } else {
+        // Si falla, seguimos igual (guardas sin geo), pero puedes avisar suavemente
+        if (window.alertify) {
+          alertify.message('No se pudo obtener tu ubicación (permiso o señal). Se enviará sin geolocalización.');
+        }
+      }
+
+      // 5) Confirmación y envío
+      const proceed = () => {
+        confirmed = true;
+        setLoading('Subiendo...');
+        form.submit(); // envío nativo
+      };
+
+      if (window.alertify) {
+        unsetLoading(); // para que no se vea "cargando" durante el modal
+        alertify
+          .confirm(
+            `<div class="d-flex align-items-start gap-3">
+               <div>
+                 <h6 class="mb-1">Subir reposiciones</h6>
+                 <p class="mb-0 text-muted small">¿Confirmas el envío?</p>
+               </div>
+             </div>`,
+            proceed,
+            function () {} // cancelado
+          )
+          .set("title", "Confirmación")
+          .set("reverseButtons", true);
+      } else {
+        if (confirm('¿Confirmas el envío de la reposición?')) proceed();
+        else unsetLoading();
+      }
+
+      // re-habilita lo que apagaste si el usuario cancela (en proceed() ya no importa)
+      reenable.forEach(el => el.disabled = false);
+    });
+  });
+</script>
+
+</body>
+</html>
