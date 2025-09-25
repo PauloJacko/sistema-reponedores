@@ -4,8 +4,8 @@ import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = 'django-insecure-)tt2fempbj(7=-@hxy9ua*r&&#6wzlts#=!n48_*fz7q7w4*_x'
-DEBUG = True
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+DEBUG = False
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "sistema.cocalan.cl"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -65,10 +65,10 @@ FORMAT_MODULE_PATH = "core.formats"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.mysql",
-        "NAME": "cocalan",
-        "USER": "root",
-        "PASSWORD": "",
-        "HOST": "127.0.0.1",
+        "NAME": "sistco_cocalan",      # nombre exacto en cPanel
+        "USER": "sistco_cocalan",      # usuario MySQL de cPanel
+        "PASSWORD": "Canguro2023.,",
+        "HOST": "localhost",           # en cPanel suele ser 'localhost'
         "PORT": "3306",
         "OPTIONS": {
             "charset": "utf8mb4",
