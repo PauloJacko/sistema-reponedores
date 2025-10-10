@@ -42,6 +42,10 @@
   .btn-limpiar { border:1px solid #d1d5db; color:#6b7280; background-color:transparent; transition:all .2s ease; }
   .btn-limpiar:hover { border-color:#b8bfc9; color:#374151; background-color:#f9fafb; box-shadow:0 2px 6px rgba(0,0,0,.08); }
   .filter-menu { background-color:#fff; border:1px solid #e5e7eb; box-shadow:0 6px 18px rgba(0,0,0,.08); border-radius:.5rem; }
+
+  .js-table-usuarios > :not(caption) > * > * { padding-block: .55rem; }
+  .badge.rounded-pill { font-weight: 500; letter-spacing: .2px; }
+  .table-hover tbody tr:hover { background-color: var(--bs-light-bg-subtle); }
 </style>
 
 <div class="container-fluid py-1">
@@ -148,151 +152,169 @@
     </div>
   </div>
 
-  <!-- Listado: columnas adaptativas por breakpoint -->
-  <div class="card border-0 shadow-sm">
-    <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
-      <h2 class="h6 m-0 d-flex align-items-center gap-2">
-        <i class="ri-user-3-line text-secondary"></i> Usuarios del sistema
-      </h2>
-      <div class="text-muted small">
-        {{ usuarios|length }} resultado{% if usuarios|length != 1 %}s{% endif %}
-      </div>
-    </div>
-
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover table-sm align-middle">
-          <thead class="table-light small">
-            <tr class="text-nowrap">
-              <th>Nombre</th>
-              <th>Correo</th>
-              <th class="d-none d-md-table-cell">Teléfono</th>
-              <th class="d-none d-md-table-cell">Rol</th>
-              <th class="d-none d-md-table-cell">Vínculo</th>
-              <th class="d-none d-md-table-cell">Activo</th>
-              <th class="text-end"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for u in usuarios %}
-            <tr>
-              <td class="text-truncate" style="max-width: 220px;">{{ u.nombre }} {{ u.apellido }}</td>
-              <td class="text-truncate" style="max-width: 240px;">{{ u.correo|default:"—" }}</td>
-
-              <td class="text-nowrap d-none d-md-table-cell">{{ u.telefono|default:"—" }}</td>
-              <td class="text-truncate d-none d-md-table-cell" style="max-width: 200px;">{{ u.rol.nombre }}</td>
-
-              <td class="d-none d-md-table-cell">
-                {% if u.tipo_vinculo == 'interno' %}
-                  <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis">
-                    <i class="ri-checkbox-blank-circle-fill me-1 align-middle"></i>Interno
-                  </span>
-                {% else %}
-                  <span class="badge rounded-pill bg-info-subtle text-info-emphasis">
-                    <i class="ri-checkbox-blank-circle-fill me-1 align-middle"></i>Externo
-                  </span>
-                {% endif %}
-              </td>
-
-              <td class="d-none d-md-table-cell">
-                {% if u.activo %}
-                  <span class="badge rounded-pill bg-success-subtle text-success-emphasis">
-                    <i class="ri-checkbox-circle-line me-1 align-middle"></i>Sí
-                  </span>
-                {% else %}
-                  <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">
-                    <i class="ri-close-circle-line me-1 align-middle"></i>No
-                  </span>
-                {% endif %}
-              </td>
-
-                <td class="text-end text-nowrap">
-                <div class="dropdown position-static">
-                    <button class="btn btn-sm btn-light border-0 px-2" type="button"
-                            data-bs-toggle="dropdown" aria-expanded="false" title="Acciones">
-                    <i class="ri-more-2-fill"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li>
-                        <button
-                            type="button"
-                            class="dropdown-item small d-flex align-items-center gap-2"
-                            data-bs-toggle="modal"
-                            data-bs-target="#modalVerUsuario"
-                            title="Ver"
-                            data-id="{{ u.id }}"
-                            data-nombre="{{ u.nombre|escape }}"
-                            data-apellido="{{ u.apellido|default:''|escape }}"
-                            data-correo="{{ u.correo|default:'—'|escape }}"
-                            data-telefono="{{ u.telefono|default:'—'|escape }}"
-                            data-rol="{{ u.rol.nombre|escape }}"
-                            data-vinculo-label="{% if u.tipo_vinculo == 'interno' %}Interno{% else %}Externo{% endif %}"
-                            data-activo-label="{% if u.activo %}Sí{% else %}No{% endif %}"
-                            data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
-                            data-foto="{% if u.foto %}{{ u.foto.url }}{% endif %}"
-                        >
-                            <i class="ri-eye-line"></i> Ver
-                        </button>
-                        </li>
-                        <li>
-                            <button
-                            type="button"
-                            class="dropdown-item small d-flex align-items-center gap-2"
-                            data-bs-toggle="modal"
-                            data-bs-target="#modalEditarUsuario"
-                            title="Editar"
-                            data-edit-url="{% url 'usuario_editar' u.id %}"
-                            data-id="{{ u.id }}"
-                            data-nombre="{{ u.nombre|default:''|escape }}"
-                            data-apellido="{{ u.apellido|default:''|escape }}"
-                            data-correo="{{ u.correo|default:''|escape }}"
-                            data-telefono="{{ u.telefono|default:''|escape }}"
-                            data-rol-id="{{ u.rol_id }}"
-                            data-rol-nombre="{{ u.rol.nombre|default:''|escape }}"
-                            data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
-                            data-activo="{{ u.activo|yesno:'1,0' }}"
-                            data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
-                            data-foto="{% if u.foto %}{{ u.foto.url|escape }}{% endif %}"
-                            >
-                            <i class="ri-pencil-line"></i> Editar
-                            </button>
-
-                        </li>
-
-                    <li><hr class="dropdown-divider"></li>
-
-                    {# Eliminar por POST con confirmación #}
-                    <li>
-                        <form method="post" action="{% url 'usuario_eliminar' u.id %}" class="d-inline js-eliminar-usuario-form">
-                        {% csrf_token %}
-                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button type="submit" class="dropdown-item small d-flex align-items-center gap-2 text-danger">
-                            <i class="ri-delete-bin-line"></i> Eliminar
-                        </button>
-                        </form>
-                    </li>
-                    </ul>
-                </div>
-                </td>
-            </tr>
-            {% empty %}
-            <tr>
-              <td colspan="8" class="text-center text-muted">No hay usuarios.</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+<!-- Listado: Usuarios (minimal & pro) -->
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+    <h2 class="h6 m-0 d-flex align-items-center gap-2">
+      <i class="ri-user-3-line text-secondary"></i>
+      <span class="fw-semibold">Usuarios del sistema</span>
+    </h2>
+    <div class="text-body-secondary small">
+      {{ usuarios|length }} resultado{% if usuarios|length != 1 %}s{% endif %}
     </div>
   </div>
 
-<!-- Modal: Crear usuario (versión minimalista) -->
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-hover table-sm align-middle mb-0 js-table-usuarios">
+        <thead class="table-light small">
+          <tr class="text-nowrap">
+            <th class="fw-medium">Nombre</th>
+            <th class="fw-medium">Correo</th>
+            <th class="d-none d-md-table-cell fw-medium">Teléfono</th>
+            <th class="d-none d-md-table-cell fw-medium">Rol</th>
+            <th class="d-none d-md-table-cell fw-medium">Vínculo</th>
+            <th class="d-none d-md-table-cell text-center fw-medium">Sucursales</th>
+            <th class="d-none d-md-table-cell fw-medium">Activo</th>
+            <th class="text-end fw-medium"></th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for u in usuarios %}
+          <tr>
+            <!-- Nombre -->
+            <td class="text-truncate" style="max-width: 220px;">
+              <span class="fw-semibold">{{ u.nombre }} {{ u.apellido }}</span>
+            </td>
+
+            <!-- Correo -->
+            <td class="text-truncate text-body-secondary" style="max-width: 260px;">
+              {{ u.correo|default:"—" }}
+            </td>
+
+            <!-- Teléfono -->
+            <td class="text-nowrap d-none d-md-table-cell">{{ u.telefono|default:"—" }}</td>
+
+            <!-- Rol -->
+            <td class="text-truncate d-none d-md-table-cell" style="max-width: 200px;">
+              {{ u.rol.nombre }}
+            </td>
+
+            <!-- Vínculo -->
+            <td class="d-none d-md-table-cell">
+              {% if u.tipo_vinculo == 'interno' %}
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border-0">Interno</span>
+              {% else %}
+                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border-0">Externo</span>
+              {% endif %}
+            </td>
+
+            <!-- Sucursales -->
+            <td class="text-center d-none d-md-table-cell">
+              {% with count=u.asignaciones.count %}
+                {% if count > 0 %}
+                  <span class="badge rounded-pill bg-body-tertiary text-body d-inline-flex align-items-center gap-1 px-2 py-1"
+                        data-bs-toggle="tooltip" data-bs-title="Asignaciones (activas y no activas)">
+                    <i class="ri-store-2-line" aria-hidden="true"></i> {{ count }}
+                  </span>
+                {% else %}
+                  <span class="text-body-tertiary small">—</span>
+                {% endif %}
+              {% endwith %}
+            </td>
+
+            <!-- Activo -->
+            <td class="d-none d-md-table-cell">
+              {% if u.activo %}
+                <span class="badge rounded-pill bg-success-subtle text-success-emphasis border-0">Sí</span>
+              {% else %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border-0">No</span>
+              {% endif %}
+            </td>
+
+            <!-- Acciones -->
+            <td class="text-end text-nowrap">
+              <div class="btn-group btn-group-sm gap-2" role="group" aria-label="Acciones usuario">
+                <!-- Ver -->
+                <button type="button"
+                        class="btn btn-light border-0 px-2"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalVerUsuario"
+                        data-suc-url="{% url 'usuario_sucursales_partial' u.id %}"
+                        data-nombre="{{ u.nombre|default:''|escape }}"
+                        data-apellido="{{ u.apellido|default:''|escape }}"
+                        data-rol="{{ u.rol.nombre|default:''|escape }}"
+                        data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
+                        data-activo="{{ u.activo|yesno:'1,0' }}"
+                        data-correo="{{ u.correo|default:''|escape }}"
+                        data-telefono="{{ u.telefono|default:''|escape }}"
+                        data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
+                        data-foto="{% if u.foto %}{{ u.foto.url|escape }}{% endif %}"
+                        data-bs-toggle-second="tooltip" data-bs-title="Ver">
+                  <i class="ri-id-card-line"></i>
+                </button>
+
+                <!-- Editar -->
+                <button type="button"
+                        class="btn btn-light border-0 px-2"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalEditarUsuario"
+                        data-edit-url="{% url 'usuario_editar' u.id %}"
+                        data-asg-url="{% url 'usuario_asignaciones_partial' u.id %}"
+                        data-id="{{ u.id }}"
+                        data-nombre="{{ u.nombre|default:''|escape }}"
+                        data-apellido="{{ u.apellido|default:''|escape }}"
+                        data-correo="{{ u.correo|default:''|escape }}"
+                        data-telefono="{{ u.telefono|default:''|escape }}"
+                        data-rol-id="{{ u.rol_id }}"
+                        data-rol-nombre="{{ u.rol.nombre|default:''|escape }}"
+                        data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
+                        data-activo="{{ u.activo|yesno:'1,0' }}"
+                        data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
+                        data-foto="{% if u.foto %}{{ u.foto.url|escape }}{% endif %}"
+                        data-bs-toggle-second="tooltip" data-bs-title="Editar">
+                  <i class="ri-pencil-line"></i>
+                </button>
+
+                <!-- Eliminar -->
+                <form method="post" action="{% url 'usuario_eliminar' u.id %}" class="d-inline js-eliminar-usuario-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit"
+                          class="btn btn-light border-0 px-2 text-danger"
+                          data-bs-toggle="tooltip" data-bs-title="Eliminar">
+                    <i class="ri-delete-bin-line"></i>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="8" class="text-center text-body-secondary py-4">No hay usuarios.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+
+
+<!-- Tom Select CSS (ideal en base.html) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/css/tom-select.css">
+
+<!-- Modal: Crear usuario -->
 <div class="modal fade" id="modalCrearUsuario" tabindex="-1" aria-labelledby="modalCrearUsuarioLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content rounded-4 border-0 shadow">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"
+       style="height: calc(100dvh - 2rem); max-height: calc(100dvh - 2rem);">
+    <div class="modal-content rounded-4 border-0 shadow"
+         style="height: 100%; display: flex; flex-direction: column;">
       
-      <!-- Header -->
-      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+      <!-- Header (fijo) -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3" style="flex:0 0 auto;">
         <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalCrearUsuarioLabel">
           <i class="ri-user-add-line text-warning"></i>
           <span class="fw-semibold">Crear usuario</span>
@@ -301,11 +323,13 @@
       </div>
 
       <!-- Form -->
-      <form method="post" enctype="multipart/form-data" novalidate>
+      <form method="post" enctype="multipart/form-data" novalidate
+            style="display:flex; flex-direction:column; flex:1 1 auto; min-height:0;">
         {% csrf_token %}
-        <div class="modal-body py-3">
-          <div class="row g-3">
 
+        <!-- Body (SCROLLEA AQUÍ) -->
+        <div class="modal-body py-3" style="flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;">
+          <div class="row g-3">
             <!-- Datos personales -->
             <div class="col-12 col-md-6">
               <label class="form-label small mb-1">Nombre</label>
@@ -328,6 +352,7 @@
               {{ form.telefono }}
               {% for e in form.telefono.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
+
             <!-- Rol y vínculo -->
             <div class="col-12 col-md-6">
               <label class="form-label small mb-1">Rol</label>
@@ -335,8 +360,9 @@
             </div>
             <div class="col-12 col-md-6">
               <label class="form-label small mb-1">Tipo de vínculo</label>
-              {{ form.tipo_vinculo|add_class:"" }}  <!-- asegúrate de tener id -->
+              {{ form.tipo_vinculo|add_class:"form-select" }}
             </div>
+
             <!-- Estado / Foto -->
             <div class="col-12 col-md-6 d-flex align-items-end">
               <div class="form-check form-switch">
@@ -350,6 +376,7 @@
               {{ form.foto }}
               {% for e in form.foto.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
+
             <!-- Contraseñas -->
             <div class="col-12 col-md-6 password-block">
               <label class="form-label small mb-1">Contraseña</label>
@@ -360,10 +387,71 @@
               {{ form.password2 }}
             </div>
           </div>
+
+          <!-- ===== Asignación de Sucursales (formset) ===== -->
+          <div id="asgWrapper" class="mt-3 d-none"
+               style="max-height: 55vh; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;">
+            <fieldset class="border rounded-3 p-3">
+              <legend class="small fw-semibold mb-2">Asignaciones de sucursal (Reponedor)</legend>
+
+              {{ formset.management_form }}
+              <div id="asgForms">
+                {% for f in formset.forms %}
+                  <div class="row g-2 align-items-end mb-2 asg-row js-asg-row">
+                    {{ f.id }}
+
+                    <div class="col-12 col-md-7">
+                      <label class="form-label small mb-1">Sucursal</label>
+                      {% render_field f.sucursal class+="form-select form-select-sm js-sucursal-picker" %}
+                      {% for e in f.sucursal.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-8 col-md-3">
+                      <label class="form-label small mb-1">Valor mensual (CLP)</label>
+                      {{ f.valor_mensual }}
+                      {% for e in f.valor_mensual.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-4 col-md-1">
+                      <label class="form-label small mb-1 d-block">Activo</label>
+                      {{ f.activo }}
+                    </div>
+
+                    <div class="col-12 col-md-1 d-flex align-items-end">
+                      <button type="button" class="btn btn-sm btn-outline-danger w-100 js-remove-asg">
+                        <i class="ri-delete-bin-6-line"></i>
+                      </button>
+
+                      <!-- DELETE SIEMPRE PRESENTE (oculto) -->
+                      <div class="d-none">
+                        {{ f.DELETE|add_class:"js-delete-input" }}
+                      </div>
+                    </div>
+                  </div>
+                {% empty %}
+                  <!-- Si no hay filas iniciales, no pasa nada: se añadirán con el botón -->
+                {% endfor %}
+              </div>
+
+              <!-- Botón Agregar fila pegado abajo -->
+              <div class="d-flex gap-2 mt-2"
+                   style="position:sticky; bottom:0; background:var(--bs-body-bg); border-top:1px solid var(--bs-border-color); padding-top:.5rem; z-index:1;">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddAsg">
+                  <i class="ri-add-line"></i> Agregar fila
+                </button>
+              </div>
+
+              {% if formset.non_form_errors %}
+                <div class="text-danger small mt-2">
+                  {% for e in formset.non_form_errors %}{{ e }}{% endfor %}
+                </div>
+              {% endif %}
+            </fieldset>
+          </div>
         </div>
 
-        <!-- Footer -->
-        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+        <!-- Footer (fijo) -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4" style="flex:0 0 auto;">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
           <button type="submit" class="btn btn-warning text-dark">
             <i class="ri-check-line me-1"></i> Guardar
@@ -375,14 +463,54 @@
   </div>
 </div>
 
+<!-- Template: fila vacía (empty_form) para clonar -->
+<template id="asgEmptyForm">
+  {% with ef=formset.empty_form %}
+  <div class="row g-2 align-items-end mb-2 asg-row js-asg-row">
+    {{ ef.id }}
+
+    <div class="col-12 col-md-7">
+      <label class="form-label small mb-1">Sucursal</label>
+      {% render_field ef.sucursal class+="form-select form-select-sm js-sucursal-picker" %}
+    </div>
+
+    <div class="col-8 col-md-3">
+      <label class="form-label small mb-1">Valor mensual (CLP)</label>
+      {{ ef.valor_mensual }}
+    </div>
+
+    <div class="col-4 col-md-1">
+      <label class="form-label small mb-1 d-block">Activo</label>
+      {{ ef.activo }}
+    </div>
+
+    <div class="col-12 col-md-1 d-flex align-items-end">
+      <button type="button" class="btn btn-sm btn-outline-danger w-100 js-remove-asg">
+        <i class="ri-delete-bin-6-line"></i>
+      </button>
+
+      <!-- DELETE SIEMPRE PRESENTE (oculto) -->
+      <div class="d-none">
+        {{ ef.DELETE|add_class:"js-delete-input" }}
+      </div>
+    </div>
+  </div>
+  {% endwith %}
+</template>
+
+<!-- Tom Select JS (ideal en base.html) -->
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/js/tom-select.complete.min.js"></script>
+
 
 <!-- Modal: Ver usuario -->
 <div class="modal fade" id="modalVerUsuario" tabindex="-1" aria-labelledby="modalVerUsuarioLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content rounded-4 border-0 shadow">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"
+       style="height: calc(100dvh - 2rem); max-height: calc(100dvh - 2rem);">
+    <div class="modal-content rounded-4 border-0 shadow"
+         style="height: 100%; display: flex; flex-direction: column;">
 
       <!-- Header -->
-      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3" style="flex:0 0 auto;">
         <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalVerUsuarioLabel">
           <i class="ri-id-card-line text-warning"></i>
           <span class="fw-semibold">Detalle de usuario</span>
@@ -390,10 +518,9 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
-      <!-- Body -->
-      <div class="modal-body py-3">
+      <!-- Body (scrollea) -->
+      <div class="modal-body py-3" style="flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;">
         <div class="row g-3 align-items-start">
-
           <!-- Foto -->
           <div class="col-12 col-sm-4 col-md-3 text-center">
             <div class="ratio ratio-1x1 w-75 mx-auto mb-2">
@@ -408,7 +535,6 @@
           <div class="col-12 col-sm-8 col-md-9">
             <h5 class="fw-semibold mb-1" id="ver-nombre">—</h5>
 
-            <!-- Badges de rol, vínculo y estado -->
             <div class="d-flex flex-wrap gap-2 mb-3 small">
               <span class="badge rounded-pill text-bg-light" id="ver-rol">—</span>
               <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis" id="ver-vinculo">—</span>
@@ -420,7 +546,6 @@
               </span>
             </div>
 
-            <!-- Info estructurada -->
             <dl class="row small mb-0">
               <dt class="col-5 col-sm-4 text-muted">Correo</dt>
               <dd class="col-7 col-sm-8" id="ver-correo">—</dd>
@@ -433,10 +558,17 @@
             </dl>
           </div>
         </div>
+
+        <!-- Sucursales asignadas (se carga vía fetch) -->
+        <hr class="my-3 mb-4">
+        <div id="verSucursalesWrapper"
+             style="max-height: 50vh; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;">
+          <div class="text-muted small">Cargando sucursales…</div>
+        </div>
       </div>
 
       <!-- Footer -->
-      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+      <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4" style="flex:0 0 auto;">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
       </div>
     </div>
@@ -446,11 +578,13 @@
 
 <!-- Modal: Editar usuario -->
 <div class="modal fade" id="modalEditarUsuario" tabindex="-1" aria-labelledby="modalEditarUsuarioLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content rounded-4 border-0 shadow">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"
+       style="height: calc(100dvh - 2rem); max-height: calc(100dvh - 2rem);">
+    <div class="modal-content rounded-4 border-0 shadow"
+         style="height: 100%; display: flex; flex-direction: column;">
 
-      <!-- Header -->
-      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+      <!-- Header (fijo) -->
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3" style="flex:0 0 auto;">
         <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditarUsuarioLabel">
           <i class="ri-pencil-line text-warning"></i>
           <span class="fw-semibold">Editar usuario</span>
@@ -459,12 +593,13 @@
       </div>
 
       <!-- Form -->
-      <form id="formEditarUsuario" method="post" enctype="multipart/form-data" novalidate>
+      <form id="formEditarUsuario" method="post" enctype="multipart/form-data" novalidate
+            style="display:flex; flex-direction:column; flex:1 1 auto; min-height:0;">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
 
-        <!-- Body -->
-        <div class="modal-body py-3">
+        <!-- Body (SCROLLEA AQUÍ) -->
+        <div class="modal-body py-3" style="flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;">
           <div class="row g-3">
 
             <!-- Foto / preview -->
@@ -540,6 +675,7 @@
                   <label for="edit_password2" class="form-label small mb-1">Repetir contraseña</label>
                   <input type="password" name="password2" id="edit_password2" class="form-control" autocomplete="new-password">
                 </div>
+
                 <!-- Creado -->
                 <div class="col-12">
                   <div class="small text-muted">
@@ -551,10 +687,18 @@
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- Footer -->
-        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <!-- ===== Asignaciones (solo Reponedor) =====
+               Aquí se cargará vía fetch el partial _asignaciones_formset_edit.html -->
+          <div id="asgEditWrapper" class="mt-3 d-none"
+               style="max-height: 55vh; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;">
+            <!-- el partial se inyecta aquí -->
+          </div>
+
+        </div> <!-- /modal-body -->
+
+        <!-- Footer (fijo visible) -->
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4" style="flex:0 0 auto;">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
           <button type="submit" class="btn btn-warning text-dark">
             <i class="ri-check-line me-1"></i> Guardar cambios
@@ -637,138 +781,302 @@
   MODAL: VER USUARIO (rellenar datos al abrir)
 ===================================================== -->
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    var modalEl = document.getElementById('modalVerUsuario');
-    if (!modalEl) return;
+document.addEventListener('DOMContentLoaded', function () {
+  const modal = document.getElementById('modalVerUsuario');
+  if (!modal) return;
 
-    modalEl.addEventListener('show.bs.modal', function (event) {
-      var trigger = event.relatedTarget;
-      if (!trigger) return;
+  modal.addEventListener('show.bs.modal', function (event) {
+    const btn = event.relatedTarget;
+    const d = btn?.dataset || {};
 
-      var d = trigger.dataset;
+    // Datos básicos
+    const nombre = (d.nombre || '').trim();
+    const apellido = (d.apellido || '').trim();
 
-      // Destinos
-      var nombreEl = modalEl.querySelector('#ver-nombre');
-      var rolEl = modalEl.querySelector('#ver-rol');
-      var vinculoEl = modalEl.querySelector('#ver-vinculo');
-      var actSi = modalEl.querySelector('#ver-activo-si');
-      var actNo = modalEl.querySelector('#ver-activo-no');
-      var correoEl = modalEl.querySelector('#ver-correo');
-      var telEl = modalEl.querySelector('#ver-telefono');
-      var creadoEl = modalEl.querySelector('#ver-creado');
-      var img = modalEl.querySelector('#ver-foto');
-      var ph = modalEl.querySelector('#ver-foto-placeholder');
+    document.getElementById('ver-nombre').textContent = [nombre, apellido].filter(Boolean).join(' ') || '—';
+    document.getElementById('ver-rol').textContent = d.rol || '—';
+    document.getElementById('ver-vinculo').textContent = (d.tipo || '—').charAt(0).toUpperCase() + (d.tipo || '—').slice(1);
 
-      // Nombre completo
-      var nombreCompleto = (d.nombre || '') + (d.apellido ? (' ' + d.apellido) : '');
-      nombreEl.textContent = nombreCompleto || '—';
+    // Estado
+    const activoSi = document.getElementById('ver-activo-si');
+    const activoNo = document.getElementById('ver-activo-no');
+    const activo = (d.activo === '1' || d.activo === 'true' || d.activo === 'True');
+    activoSi.classList.toggle('d-none', !activo);
+    activoNo.classList.toggle('d-none',  activo);
 
-      // Rol, vínculo
-      rolEl.textContent = d.rol || '—';
-      vinculoEl.textContent = d.vinculoLabel || '—';
+    // Contacto
+    document.getElementById('ver-correo').textContent = d.correo || '—';
+    document.getElementById('ver-telefono').textContent = d.telefono || '—';
+    document.getElementById('ver-creado').textContent = d.creado || '—';
 
-      // Activo (Sí/No)
-      var activoLabel = (d.activoLabel || '').toLowerCase();
-      if (activoLabel === 'sí' || activoLabel === 'si') {
-        actSi.classList.remove('d-none');
-        actNo.classList.add('d-none');
-      } else {
-        actNo.classList.remove('d-none');
-        actSi.classList.add('d-none');
-      }
+    // Foto
+    const img = document.getElementById('ver-foto');
+    const ph  = document.getElementById('ver-foto-placeholder');
+    if (d.foto) {
+      img.src = d.foto; img.classList.remove('d-none'); ph.classList.add('d-none');
+    } else {
+      img.removeAttribute('src'); img.classList.add('d-none'); ph.classList.remove('d-none');
+    }
 
-      // Correo y Teléfono
-      correoEl.textContent = (d.correo && d.correo !== '—') ? d.correo : '—';
-      telEl.textContent = (d.telefono && d.telefono !== '—') ? d.telefono : '—';
+    // Cargar sucursales
+    const wrap = document.getElementById('verSucursalesWrapper');
+    wrap.innerHTML = '<div class="text-muted small">Cargando sucursales…</div>';
 
-      // Creado
-      creadoEl.textContent = d.creado || '—';
+    const url = d.sucUrl;
+    if (!url) {
+      wrap.innerHTML = '<div class="text-danger small">No se encontró la URL de sucursales.</div>';
+      return;
+    }
 
-      // Foto o placeholder
-      if (d.foto) {
-        img.src = d.foto;
-        img.classList.remove('d-none');
-        ph.classList.add('d-none');
-      } else {
-        img.removeAttribute('src');
-        img.classList.add('d-none');
-        ph.classList.remove('d-none');
-      }
-    });
+    fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+      .then(async r => {
+        const text = await r.text();
+        let data;
+        try { data = JSON.parse(text); } catch (e) { console.error('Respuesta inesperada:', text); throw e; }
+        return data;
+      })
+      .then(({html}) => {
+        wrap.innerHTML = html || '<div class="text-muted small">Sin resultados.</div>';
+      })
+      .catch(() => {
+        wrap.innerHTML = '<div class="text-danger small">No se pudieron cargar las sucursales.</div>';
+      });
   });
+});
 </script>
 
 <!-- =====================================================
-  MODAL: EDITAR USUARIO (pre-carga + preview de foto)
+  MODAL: EDITAR USUARIO (precarga + asignaciones con formset)
 ===================================================== -->
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    var modalEl = document.getElementById('modalEditarUsuario');
-    if (!modalEl) return;
+document.addEventListener('DOMContentLoaded', function () {
+  const modalEl = document.getElementById('modalEditarUsuario');
+  if (!modalEl) return;
 
-    var form = document.getElementById('formEditarUsuario');
-    var fotoInput = document.getElementById('edit_foto');
-    var preview = document.getElementById('edit-foto-preview');
-    var placeholder = document.getElementById('edit-foto-placeholder');
+  const form       = document.getElementById('formEditarUsuario');
+  const fotoInput  = document.getElementById('edit_foto');
+  const preview    = document.getElementById('edit-foto-preview');
+  const placeholder= document.getElementById('edit-foto-placeholder');
+  const asgWrap    = document.getElementById('asgEditWrapper');
 
-    // Abrir modal → precargar con data-*
-    modalEl.addEventListener('show.bs.modal', function (event) {
-      var trigger = event.relatedTarget;
-      if (!trigger) return;
+  // --- Helpers ---
+  function normalizeTxt(s){
+    return (s || '')
+      .toString()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'') // quita tildes
+      .trim().toLowerCase();
+  }
+  function roleIsReponedorFromData(trigger){
+    // Preferimos el rol proveniente del botón (data-rol-nombre) por robustez
+    const d = trigger?.dataset || {};
+    const byName = normalizeTxt(d.rolNombre);
+    if (byName) return byName === 'reponedor';
+    // Fallback: leer texto del select, por si cambias el rol dentro del modal
+    const selRol = document.getElementById('edit_rol');
+    const opt = selRol?.options[selRol.selectedIndex];
+    return normalizeTxt(opt?.text) === 'reponedor';
+  }
+  function showAsg(){
+    if (!asgWrap) return;
+    asgWrap.classList.remove('d-none');
+    // habilitar inputs al mostrar
+    asgWrap.querySelectorAll('input,select,textarea').forEach(el=>{
+      if (!el.classList.contains('js-delete-input')) el.disabled = false;
+    });
+  }
+  function hideAsg(){
+    if (!asgWrap) return;
+    // deshabilitar inputs al ocultar, para que no se envíen
+    asgWrap.querySelectorAll('input,select,textarea').forEach(el=>{
+      if (!el.classList.contains('js-delete-input')) el.disabled = true;
+    });
+    asgWrap.classList.add('d-none');
+  }
 
-      var d = trigger.dataset;
-
-      // Action dinámica del form
-      form.action = d.editUrl;
-
-      // Inputs
-      document.getElementById('edit_nombre').value = d.nombre || '';
-      document.getElementById('edit_apellido').value = d.apellido || '';
-      document.getElementById('edit_correo').value = d.correo || '';
-      document.getElementById('edit_telefono').value = d.telefono || '';
-
-      // Selects
-      var selRol = document.getElementById('edit_rol');
-      if (d.rolId) selRol.value = d.rolId;
-
-      var selTipo = document.getElementById('edit_tipo');
-      if (d.tipo) selTipo.value = d.tipo;
-
-      // Switch activo
-      var chk = document.getElementById('edit_activo');
-      chk.checked = (d.activo === '1' || d.activo === 'true' || d.activo === 'True');
-
-      // Fecha de creación (solo informativa)
-      document.getElementById('edit_creado').textContent = d.creado || '—';
-
-      // Reset input file y preview
-      if (fotoInput) fotoInput.value = '';
-      if (d.foto) {
-        preview.src = d.foto;
-        preview.classList.remove('d-none');
-        placeholder.classList.add('d-none');
-      } else {
-        preview.removeAttribute('src');
-        preview.classList.add('d-none');
-        placeholder.classList.remove('d-none');
+  // Tom Select
+  function initPickers(scope){
+    scope.querySelectorAll?.(".js-sucursal-picker").forEach(el=>{
+      if (window.TomSelect && !el.tomselect) {
+        new TomSelect(el, { create:false, allowEmptyOption:true, maxOptions:5000 });
       }
     });
+  }
+  function destroyPickers(scope){
+    scope.querySelectorAll?.(".js-sucursal-picker").forEach(el=>{
+      if (el.tomselect) el.tomselect.destroy();
+    });
+  }
 
-    // Preview al seleccionar nueva foto
-    fotoInput && fotoInput.addEventListener('change', function(e){
-      var file = e.target.files && e.target.files[0];
-      if (!file) return;
+  // Prefix del formset de edición
+  const FS_PREFIX = "asge";
+  function getTotalForms(){
+    const el = asgWrap?.querySelector(`input[name="${FS_PREFIX}-TOTAL_FORMS"]`);
+    return parseInt(el?.value || "0", 10);
+  }
+  function setTotalForms(n){
+    const el = asgWrap?.querySelector(`input[name="${FS_PREFIX}-TOTAL_FORMS"]`);
+    if (el) el.value = String(n);
+  }
 
-      var reader = new FileReader();
-      reader.onload = function(ev){
-        preview.src = ev.target.result;
-        preview.classList.remove('d-none');
-        placeholder.classList.add('d-none');
-      };
-      reader.readAsDataURL(file);
+  function wireAsgBlock(){
+    // Botón agregar
+    const btnAdd = asgWrap.querySelector('#btnAsgeAdd');
+    btnAdd?.addEventListener('click', function(){
+      const tpl = asgWrap.querySelector('#asgeEmptyForm');
+      const formsBox = asgWrap.querySelector('#asgeForms');
+      const total = getTotalForms();
+      if (!tpl || !formsBox) return;
+
+      const frag = tpl.content.cloneNode(true);
+      const row  = frag.querySelector('.asg-row');
+
+      // reemplazar __prefix__ por índice actual
+      row.querySelectorAll('[name]').forEach(el=>{
+        el.name = el.name.replace(new RegExp(`${FS_PREFIX}-__prefix__-`, 'g'), `${FS_PREFIX}-${total}-`);
+      });
+      row.querySelectorAll('[id]').forEach(el=>{
+        el.id = el.id.replace(new RegExp(`id_${FS_PREFIX}-__prefix__-`, 'g'), `id_${FS_PREFIX}-${total}-`);
+      });
+
+      // limpiar valores
+      row.querySelectorAll('select,input,textarea').forEach(el=>{
+        if (el.tagName === 'SELECT') el.selectedIndex = 0;
+        if (el.type === 'number' || el.type === 'text') el.value = '';
+        if (el.type === 'checkbox') {
+          if (el.classList.contains('js-delete-input') || /-DELETE$/.test(el.name)) {
+            el.checked = false; // nunca eliminar por defecto
+          } else if (/-activo$/.test(el.name)) {
+            el.checked = true;  // activo por defecto
+          } else {
+            el.checked = false;
+          }
+        }
+        el.disabled = false;
+      });
+
+      formsBox.appendChild(row);
+      setTotalForms(total + 1);
+      initPickers(row);
+    });
+
+    // Eliminar fila → marcar DELETE y ocultar
+    asgWrap.addEventListener('click', function(e){
+      const delBtn = e.target.closest('.js-remove-asg');
+      if (!delBtn) return;
+      e.preventDefault();
+      const row = delBtn.closest('.asg-row');
+      if (!row) return;
+      const del = row.querySelector('.js-delete-input');
+      if (del) del.checked = true;
+
+      row.querySelectorAll('input,select,textarea').forEach(el=>{
+        if (el !== del) el.disabled = true;
+      });
+      destroyPickers(row);
+      row.classList.add('d-none');
+    });
+  }
+
+  // Abrir modal → precargar datos y CARGAR siempre el partial si viene la URL
+  modalEl.addEventListener('show.bs.modal', function (event) {
+    const trigger = event.relatedTarget;
+    if (!trigger) return;
+    const d = trigger.dataset;
+
+    // Action del form
+    form.action = d.editUrl || form.action;
+
+    // Inputs base
+    document.getElementById('edit_nombre').value   = d.nombre || '';
+    document.getElementById('edit_apellido').value = d.apellido || '';
+    document.getElementById('edit_correo').value   = d.correo || '';
+    document.getElementById('edit_telefono').value = d.telefono || '';
+
+    // Selects
+    const selRol = document.getElementById('edit_rol');
+    if (d.rolId) selRol.value = d.rolId;
+    const selTipo = document.getElementById('edit_tipo');
+    if (d.tipo) selTipo.value = d.tipo;
+
+    // Activo
+    const chk = document.getElementById('edit_activo');
+    chk.checked = (d.activo === '1' || d.activo === 'true' || d.activo === 'True');
+
+    // Fecha creación
+    document.getElementById('edit_creado').textContent = d.creado || '—';
+
+    // Foto
+    if (fotoInput) fotoInput.value = '';
+    if (d.foto) {
+      preview.src = d.foto; preview.classList.remove('d-none'); placeholder.classList.add('d-none');
+    } else {
+      preview.removeAttribute('src'); preview.classList.add('d-none'); placeholder.classList.remove('d-none');
+    }
+
+    // Limpiar wrapper antes de cargar
+    asgWrap.innerHTML = "";
+
+    // Cargar SIEMPRE el partial si hay URL
+    const asgUrl = d.asgUrl;
+    if (asgUrl) {
+      fetch(asgUrl, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+        .then(r => r.json())
+        .then(({html}) => {
+          asgWrap.innerHTML = html;
+          initPickers(asgWrap);
+          wireAsgBlock();
+
+          // Mostrar u ocultar según rol del botón (con normalización)
+          if (roleIsReponedorFromData(trigger)) {
+            showAsg();
+          } else {
+            hideAsg();
+          }
+        })
+        .catch(() => {
+          // si falla la carga, ocultamos
+          asgWrap.innerHTML = "";
+          hideAsg();
+        });
+    } else {
+      // no hay URL → oculto
+      hideAsg();
+    }
+  });
+
+  // Cambiar rol dentro del modal: solo muestra/oculta (no re-fetch)
+  document.getElementById('edit_rol')?.addEventListener('change', function(){
+    const txt = this.options[this.selectedIndex]?.text || '';
+    if (normalizeTxt(txt) === 'reponedor') {
+      showAsg();
+    } else {
+      hideAsg();
+    }
+  });
+
+  // Antes de submit: habilita inputs del bloque visible
+  form?.addEventListener('submit', function(){
+    if (!asgWrap) return;
+    asgWrap.querySelectorAll('input,select,textarea').forEach(el=>{
+      if (!el.classList.contains('js-delete-input')) el.disabled = false;
     });
   });
+
+  // Preview foto
+  fotoInput && fotoInput.addEventListener('change', function(e){
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      preview.src = ev.target.result;
+      preview.classList.remove('d-none');
+      placeholder.classList.add('d-none');
+    };
+    reader.readAsDataURL(file);
+  });
+});
 </script>
+
 
 <!-- =====================================================
   REABRIR MODAL "CREAR" SI HAY ERRORES DE VALIDACIÓN (Django)
@@ -834,7 +1142,6 @@ document.addEventListener("DOMContentLoaded", function () {
       if (pass2) pass2.value = "";
     }
   }
-
   if (tipoSelect) {
     tipoSelect.addEventListener("change", togglePasswords);
     togglePasswords(); // inicial cuando se abre
@@ -842,4 +1149,145 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  const formEl       = document.querySelector('#modalCrearUsuario form');
+  const rolSel       = document.getElementById("id_rol");
+  const asgWrapper   = document.getElementById("asgWrapper");
+  const asgForms     = document.getElementById("asgForms");
+  const btnAdd       = document.getElementById("btnAddAsg");
+
+  const totalForms   = document.querySelector('input[name="asg-TOTAL_FORMS"]');
+  const initialForms = document.querySelector('input[name="asg-INITIAL_FORMS"]');
+
+  const getTotal = () => parseInt(totalForms?.value || "0", 10);
+
+  function isReponedor(){
+    const opt = rolSel?.options[rolSel.selectedIndex];
+    return ((opt?.text || "").trim().toLowerCase() === "reponedor");
+  }
+  function toggleAsignaciones(){
+    if (!asgWrapper) return;
+    asgWrapper.classList.toggle("d-none", !isReponedor());
+  }
+
+  // Tom Select helpers
+  function initPickers(scope){
+    scope.querySelectorAll?.(".js-sucursal-picker").forEach(el=>{
+      if (window.TomSelect && !el.tomselect) {
+        new TomSelect(el, { create:false, allowEmptyOption:true, maxOptions:5000 });
+      }
+    });
+  }
+  function destroyPickers(scope){
+    scope.querySelectorAll?.(".js-sucursal-picker").forEach(el=>{
+      if (el.tomselect) el.tomselect.destroy();
+    });
+  }
+
+  // AGREGAR fila: usar índice = TOTAL_FORMS, luego incrementar
+  function addRow(){
+    const tpl = document.getElementById("asgEmptyForm");
+    if (!tpl || !asgForms || !totalForms) return;
+
+    const index = getTotal();
+    const frag  = tpl.content.cloneNode(true);
+    const row   = frag.querySelector(".asg-row");
+
+    // Reemplazar __prefix__ por el índice actual
+    row.querySelectorAll("[name]").forEach(el => {
+      el.name = el.name.replace(/asg-__prefix__-/g, `asg-${index}-`);
+    });
+    row.querySelectorAll("[id]").forEach(el => {
+      el.id = el.id.replace(/id_asg-__prefix__-/g, `id_asg-${index}-`);
+    });
+
+    // Limpiar valores sin matar el formset:
+    row.querySelectorAll("select,input,textarea").forEach(el=>{
+      if (el.tagName === "SELECT") el.selectedIndex = 0;
+      if (el.type === "number" || el.type === "text") el.value = "";
+
+      if (el.type === "checkbox") {
+        // Nunca marcar como eliminado por defecto
+        if (el.classList.contains("js-delete-input") || /-DELETE$/.test(el.name)) {
+          el.checked = false; // ← clave
+        }
+        // Activo por defecto en true
+        else if (/-activo$/.test(el.name)) {
+          el.checked = true;
+        }
+        // Cualquier otro checkbox en false por defecto
+        else {
+          el.checked = false;
+        }
+      }
+      el.disabled = false;
+    });
+
+    asgForms.appendChild(row);
+    totalForms.value = String(index + 1); // ¡incrementa!
+
+    initPickers(row);
+  }
+
+  // ELIMINAR fila: marcar DELETE y ocultar (sin tocar TOTAL_FORMS)
+  function handleRemoveRow(btn){
+    const row = btn.closest(".asg-row");
+    if (!row) return;
+
+    const del = row.querySelector(".js-delete-input");
+    if (del) del.checked = true;
+
+    row.querySelectorAll("input, select, textarea").forEach(el=>{
+      if (el !== del) el.disabled = true;
+    });
+
+    destroyPickers(row);
+    row.classList.add("d-none");
+  }
+
+  // Antes de enviar: habilita todo (excepto js-delete-input) y no renombres nada
+  formEl?.addEventListener("submit", function(){
+    asgForms.querySelectorAll("input, select, textarea").forEach(el=>{
+      if (!el.classList.contains("js-delete-input")) el.disabled = false;
+    });
+  });
+
+  // Eventos
+  rolSel?.addEventListener("change", toggleAsignaciones);
+  btnAdd?.addEventListener("click", addRow);
+  asgForms?.addEventListener("click", function(e){
+    const delBtn = e.target.closest(".js-remove-asg");
+    if (delBtn) {
+      e.preventDefault();
+      handleRemoveRow(delBtn);
+    }
+  });
+
+  // Estado inicial
+  toggleAsignaciones();
+  if (asgForms) initPickers(asgForms);
+});
+</script>
+
+<style>
+
+  #asgForms {
+    max-height: 280px;   
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 4px;
+  }
+
+  #asgForms::-webkit-scrollbar {
+    width: 6px;
+  }
+  #asgForms::-webkit-scrollbar-thumb {
+    background-color: #bbb;
+    border-radius: 3px;
+  }
+  #asgForms::-webkit-scrollbar-thumb:hover {
+    background-color: #888;
+  }
+</style>
 {% endblock %}

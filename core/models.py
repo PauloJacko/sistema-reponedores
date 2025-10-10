@@ -3,6 +3,7 @@ from django.core.validators import RegexValidator, MinValueValidator, MaxValueVa
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from decimal import Decimal
+from django.db.models import Q
 
 
 rut_validator = RegexValidator(
@@ -12,6 +13,11 @@ rut_validator = RegexValidator(
 phone_validator = RegexValidator(
     regex=r'^\+?[0-9\s\-]{7,20}$',
     message='Teléfono inválido'
+)
+
+codigo_validator = RegexValidator(
+    regex=r'^[A-Za-z0-9_-]+$',
+    message='El código solo puede contener letras, números, guion (-) y guion bajo (_), sin espacios.'
 )
 
 # =========================
@@ -140,6 +146,7 @@ class Usuario(models.Model):
 
 
 
+
 # =========================
 # Comisiones por ROL (global)
 # =========================
@@ -245,8 +252,36 @@ class Cliente(models.Model):
         return self.nombre
 
 
+class TipoReposicion(models.Model):
+    """
+    Catálogo fijo: Dark, Vegetales, Góndola, Mundo saludable.
+    """
+    id = models.BigAutoField(primary_key=True)
+    nombre = models.CharField(max_length=50, unique=True)
+    
+
+    class Meta:
+        db_table = 'tipo_reposicion'
+        verbose_name = 'Tipo de reposición'
+        verbose_name_plural = 'Tipos de reposición'
+        ordering = ['nombre']
+
+    def __str__(self):
+        return self.nombre
+
+
 class Sucursal(models.Model):
     id = models.BigAutoField(primary_key=True)
+
+    # NUEVO: código único y obligatorio
+    codigo = models.CharField(
+        max_length=40,
+        unique=True,
+        db_index=True,
+        validators=[codigo_validator],
+        help_text="Identificador único de la sucursal. Ej.: SCL-ALTO_LAS_CONDES"
+    )
+
     nombre = models.CharField(max_length=100)
     direccion = models.CharField(max_length=150)
     telefono = models.CharField(max_length=20, validators=[phone_validator], blank=True, null=True)
@@ -260,24 +295,73 @@ class Sucursal(models.Model):
     region  = models.ForeignKey(Region,  on_delete=models.SET_NULL, null=True, blank=True, related_name='sucursales')
     comuna  = models.ForeignKey(Comuna,  on_delete=models.SET_NULL, null=True, blank=True, related_name='sucursales')
 
+    tipos_reposicion = models.ManyToManyField(
+        TipoReposicion,
+        related_name='sucursales',
+        blank=True,
+        help_text="Selecciona uno o más tipos que aplican a la sucursal."
+    )
+
     class Meta:
         db_table = 'sucursal'
         ordering = ['cliente__nombre', 'nombre']
-
         indexes = [
             models.Index(fields=['cliente', 'nombre']),
             models.Index(fields=['region', 'comuna']),
+            # el 'codigo' ya tiene db_index por el unique=True
         ]
 
     def clean(self):
+        # Región vs Comuna coherentes
         if self.region and self.comuna and self.comuna.region_id != self.region_id:
             raise ValidationError({'comuna': 'La comuna seleccionada no pertenece a la región elegida.'})
 
+        # Normalización de código (opcional: upper)
+        if self.codigo:
+            self.codigo = self.codigo.strip()
+            # Si quieres forzar mayúsculas siempre:
+            self.codigo = self.codigo.upper()
+
     def __str__(self):
         etiqueta_geo = f' – {self.comuna.nombre}, {self.region.codigo}' if (self.comuna and self.region) else ''
-        return f'{self.cliente.nombre} – {self.nombre}{etiqueta_geo}'
+        # Incluimos el código para identificar rápido
+        return f'[{self.codigo}] {self.cliente.nombre} – {self.nombre}{etiqueta_geo}'
 
+class AsignacionSucursal(models.Model):
+    id = models.BigAutoField(primary_key=True)
 
+    usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.CASCADE,
+        related_name="asignaciones"
+    )
+    sucursal = models.ForeignKey(
+        Sucursal,
+        on_delete=models.PROTECT,
+        related_name="asignaciones"
+    )
+    valor_mensual = models.PositiveIntegerField(help_text="Monto mensual en CLP (sin puntos).")
+
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "asignacion_sucursal"
+        constraints = [
+            models.UniqueConstraint(fields=["usuario", "sucursal"], name="uq_usuario_sucursal"),
+            models.CheckConstraint(check=Q(valor_mensual__gte=0), name="ck_valor_mensual_gte_0"),
+        ]
+        ordering = ["usuario__nombre", "sucursal__nombre"]
+
+    def clean(self):
+        rol_nombre = (self.usuario.rol.nombre or "").strip().lower() if self.usuario and self.usuario.rol else ""
+        if rol_nombre != "reponedor":
+            raise ValidationError({"usuario": "Solo usuarios con rol 'Reponedor' pueden tener asignaciones de sucursal."})
+
+    def __str__(self):
+        return f"{self.usuario.nombre_completo} → {self.sucursal.nombre} (${self.valor_mensual:,})"
+    
 # =========================
 # Reposición en sala y sus líneas
 # =========================
@@ -289,6 +373,8 @@ class Reposicion(models.Model):
     observacion = models.TextField(blank=True, null=True)
     latitud  = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
     longitud = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
+    geo_accuracy = models.FloatField(null=True, blank=True)   # en metros
+    geo_source   = models.CharField(max_length=20, null=True, blank=True)
 
     sucursal = models.ForeignKey('Sucursal', on_delete=models.PROTECT, related_name='reposiciones')
     reponedor = models.ForeignKey('Usuario', on_delete=models.PROTECT, related_name='reposiciones')
@@ -316,7 +402,7 @@ class Reposicion(models.Model):
 
 class ReposicionProducto(models.Model):
     id = models.BigAutoField(primary_key=True)
-    cantidad = models.PositiveIntegerField(validators=[MinValueValidator(0)])  # 0 = sin reposición
+    cantidad = models.PositiveIntegerField(validators=[MinValueValidator(0)])
     reposicion = models.ForeignKey(Reposicion, on_delete=models.CASCADE, related_name='lineas')
     producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name='lineas_reposicion')
     unidad = models.ForeignKey(Unidad, on_delete=models.PROTECT, related_name='lineas_reposicion', null=True, blank=True)

@@ -1,0 +1,69 @@
+{# templates/core/usuarios/_usuario_sucursales_list.html #}
+{% load humanize %}
+
+{% with rol=usuario.rol.nombre|default_if_none:"" %}
+  {% if rol|lower != "reponedor" %}
+    <div class="alert alert-light border-0 bg-body-tertiary small mb-0 rounded-3">
+      <i class="ri-information-line me-1 text-muted"></i>
+      Este usuario no es <strong>Reponedor</strong>, por lo que no tiene asignaciones de sucursal.
+    </div>
+  {% else %}
+    {% if asignaciones %}
+      <!-- Resumen -->
+      <div class="d-flex justify-content-between align-items-center mb-3 small text-muted">
+        <div>
+          <i class="ri-store-2-line me-1"></i>
+          Sucursales: <strong>{{ asignaciones|length }}</strong>
+        </div>
+        <div>
+          Total mensual: <strong>${{ total_valor|intcomma }}</strong>
+        </div>
+      </div>
+
+      <!-- Tabla -->
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+          <thead class="table-light small text-muted">
+            <tr>
+              <th>Código</th>
+              <th>Sucursal</th>
+              <th>Cliente</th>
+              <th class="text-end">Valor mensual</th>
+              <th class="text-center">Estado</th>
+            </tr>
+          </thead>
+          <tbody class="small">
+            {% for a in asignaciones %}
+              <tr>
+                <td class="fw-semibold text-nowrap">{{ a.sucursal.codigo }}</td>
+                <td>
+                  {{ a.sucursal.nombre }}
+                  {% if a.sucursal.comuna or a.sucursal.region %}
+                    <div class="text-muted">
+                      {% if a.sucursal.comuna %}{{ a.sucursal.comuna.nombre }}{% endif %}
+                      {% if a.sucursal.region %}{% if a.sucursal.comuna %}, {% endif %}{{ a.sucursal.region.codigo }}{% endif %}
+                    </div>
+                  {% endif %}
+                </td>
+                <td class="text-nowrap">{{ a.sucursal.cliente.nombre }}</td>
+                <td class="text-end">${{ a.valor_mensual|intcomma }}</td>
+                <td class="text-center">
+                  {% if a.activo %}
+                    <span class="badge bg-success-subtle text-success-emphasis rounded-pill px-2">Activo</span>
+                  {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill px-2">Inactivo</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="alert alert-light border-0 small mb-0 rounded-3">
+        <i class="ri-store-2-line me-1 text-muted"></i>
+        No tiene sucursales asignadas.
+      </div>
+    {% endif %}
+  {% endif %}
+{% endwith %}

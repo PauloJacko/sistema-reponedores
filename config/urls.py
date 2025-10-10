@@ -8,6 +8,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", RedirectView.as_view(pattern_name="login", permanent=False)),  # "/" -> "/login/"
     path("", include("core.urls")),
+    path('pedidos/', include('pedidos.urls')),
 ]
 
 if settings.DEBUG:

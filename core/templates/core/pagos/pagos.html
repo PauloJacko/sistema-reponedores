@@ -1,7 +1,8 @@
 {% extends "core/base.html" %}
 {% load static %}
-{% block title %}Pagos — COCALÁN{% endblock %}
 {% load l10n %}
+{% load humanize %}
+{% block title %}Pagos — COCALÁN{% endblock %}
 
 {% block topbar %}
 <div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
@@ -51,127 +52,97 @@
   {% endfor %}
 </div>
 
-
 <div class="row g-4">
-
-  <!-- Comisión fija mensual (solo internos) -->
-  <div class="col-12">
-    <div class="card border-0 shadow-sm">
-      <div class="card-body">
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-          <div>
-            <h5 class="mb-1 d-flex align-items-center gap-2">
-              <i class="ri-award-line text-success"></i>
-              <span>Comisión fija mensual</span>
-            </h5>
-            <div class="text-muted small">Se aplica a todos los reponedores con vínculo <strong>interno</strong>.</div>
-          </div>
-          <form method="get" class="d-flex align-items-center gap-2">
-            <label class="small text-muted">Período</label>
-            <input type="month" name="periodo" value="{{ periodo }}" class="form-control form-control-sm">
-            <button class="btn btn-sm btn-outline-secondary">Ir</button>
-          </form>
-        </div>
-        <hr>
-        <form method="post" action="{% url 'comision_fija_update' %}" class="row g-2 align-items-end">
-          {% csrf_token %}
-          <div class="col-auto">
-            <label class="form-label mb-1">Monto mensual</label>
-            {{ form_comision.monto_mensual }}
-          </div>
-          <div class="col-auto">
-            <input type="hidden" name="periodo" value="{{ periodo }}">
-            <button class="btn btn-success">Guardar</button>
-          </div>
-          {% if comision_cfg %}
-            <div class="col-12 small text-muted">
-              Última actualización: {{ comision_cfg.actualizado_en|date:"d/m/Y H:i" }}
-            </div>
-          {% endif %}
-        </form>
-      </div>
-    </div>
-  </div>
 
   <!-- Listado de reponedores -->
   <div class="col-12">
     <div class="card border-0 shadow-sm">
       <div class="card-body">
-      <!-- Filtro + buscador (columna fluida) -->
+
+        <!-- Barra de filtros + período -->
         <div class="col-12 col-md d-flex flex-wrap align-items-center gap-2 mb-3">
-        <div class="dropdown me-3">
+
+          <div class="dropdown me-2">
             <button class="btn btn-sm d-flex align-items-center justify-content-center rounded-circle btn-filter"
                     id="dropdownFiltros"
                     data-bs-toggle="dropdown"
                     data-bs-auto-close="outside"
                     aria-expanded="false"
                     title="Filtros">
-            <i class="ri-filter-3-line fs-5"></i>
+              <i class="ri-filter-3-line fs-5"></i>
             </button>
 
             <div class="dropdown-menu dropdown-menu-end filter-menu p-3" aria-labelledby="dropdownFiltros" style="min-width: 260px;">
-            <form method="get" class="d-flex flex-column gap-2">
-
+              <form method="get" class="d-flex flex-column gap-2">
                 {% if periodo %}<input type="hidden" name="periodo" value="{{ periodo }}">{% endif %}
                 {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
 
                 <div class="d-flex flex-column">
-                <small class="text-muted mb-1">Vínculo</small>
-                <select name="tipo" class="form-select form-select-sm">
+                  <small class="text-muted mb-1">Vínculo</small>
+                  <select name="tipo" class="form-select form-select-sm">
                     <option value="">Todos</option>
                     {% for val, lab in tipo_choices %}
                     <option value="{{ val }}" {% if f_tipo == val %}selected{% endif %}>{{ lab }}</option>
                     {% endfor %}
-                </select>
+                  </select>
                 </div>
 
                 <div class="d-flex flex-column">
-                <small class="text-muted mb-1">Activo</small>
-                <select name="activo" class="form-select form-select-sm">
+                  <small class="text-muted mb-1">Activo</small>
+                  <select name="activo" class="form-select form-select-sm">
                     <option value="">Todos</option>
                     <option value="1" {% if f_activo == "1" %}selected{% endif %}>Sí</option>
                     <option value="0" {% if f_activo == "0" %}selected{% endif %}>No</option>
-                </select>
+                  </select>
                 </div>
 
                 <div class="d-flex align-items-center justify-content-between pt-1 mt-2">
-                <a class="btn btn-sm btn-outline-secondary px-3 btn-limpiar" href="{% url 'pagos' %}?periodo={{ periodo }}">Limpiar</a>
-                <button class="btn btn-sm px-3 btn-aplicar" type="submit">Aplicar</button>
+                  <a class="btn btn-sm btn-outline-secondary px-3 btn-limpiar" href="{% url 'pagos' %}?periodo={{ periodo }}">Limpiar</a>
+                  <button class="btn btn-sm px-3 btn-aplicar" type="submit">Aplicar</button>
                 </div>
-            </form>
+              </form>
             </div>
-        </div>
+          </div>
 
-        <!-- Buscador: full width en móvil, compacto en md+ -->
-        <form method="get" class="ms-0 flex-grow-1" role="search">
-            {# Mantener filtros al buscar #}
+          <!-- Período -->
+          <form method="get" class="d-flex align-items-center gap-2">
+            {% if f_q %}<input type="hidden" name="q" value="{{ f_q }}">{% endif %}
+            {% if f_tipo %}<input type="hidden" name="tipo" value="{{ f_tipo }}">{% endif %}
+            {% if f_activo %}<input type="hidden" name="activo" value="{{ f_activo }}">{% endif %}
+            <label class="small text-muted">Período</label>
+            <input type="month" name="periodo" value="{{ periodo }}" class="form-control form-control-sm">
+            <button class="btn btn-sm btn-outline-secondary">Ir</button>
+          </form>
+
+          <!-- Buscador -->
+          <form method="get" class="ms-0 flex-grow-1" role="search">
             {% if periodo %}<input type="hidden" name="periodo" value="{{ periodo }}">{% endif %}
             {% if f_tipo %}<input type="hidden" name="tipo" value="{{ f_tipo }}">{% endif %}
             {% if f_activo %}<input type="hidden" name="activo" value="{{ f_activo }}">{% endif %}
-
             <div class="position-relative w-100" style="max-width: 20%;">
-            <input type="search" name="q" class="form-control form-control-sm pe-4" placeholder="Buscar reponedor..." value="{{ f_q }}">
-            <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
+              <input type="search" name="q" class="form-control form-control-sm pe-4" placeholder="Buscar reponedor..." value="{{ f_q }}">
+              <button type="submit" class="btn position-absolute top-50 end-0 translate-middle-y border-0 bg-transparent p-0 me-2" title="Buscar">
                 <i class="ri-search-line text-secondary"></i>
-            </button>
+              </button>
             </div>
-        </form>
+          </form>
         </div>
+
         <div class="d-flex align-items-center justify-content-between mb-3">
-            <h5 class="mb-0 d-flex align-items-center gap-2">
+          <h5 class="mb-0 d-flex align-items-center gap-2">
             <i class="ri-team-line text-warning"></i>
             <span>
-                Reponedores — Período
-                {% localize off %}{{ mes }}-{{ anio }}{% endlocalize %}
+              Reponedores — Período
+              {% localize off %}{{ mes }}-{{ anio }}{% endlocalize %}
             </span>
-            </h5>
+          </h5>
 
           <!-- Botón agregar bono (modal) -->
-
           <button class="btn btn-sm btn-bono" data-bs-toggle="modal" data-bs-target="#modalBonoCrear">
-             Agregar bono
+            Agregar bono
           </button>
         </div>
+
         <div class="table-responsive-sm">
           <table class="table table-sm align-middle">
             <thead class="table-light">
@@ -179,7 +150,7 @@
                 <th class="text-muted small">#</th>
                 <th class="text-muted small">Reponedor</th>
                 <th class="text-muted small">Vínculo</th>
-                <th class="text-muted small text-end">Comisión</th>
+                <th class="text-muted small text-end">Reposiciones</th>
                 <th class="text-muted small text-end">Bonos</th>
                 <th class="text-muted small text-end">Total mes</th>
                 <th class="text-muted small text-end">Acciones</th>
@@ -197,9 +168,9 @@
                     <span class="badge text-bg-secondary-subtle text-secondary border">Externo</span>
                   {% endif %}
                 </td>
-                <td class="text-end">${{ row.comision|floatformat:0 }}</td>
-                <td class="text-end">${{ row.bonos|floatformat:0 }}</td>
-                <td class="text-end fw-semibold">${{ row.total|floatformat:0 }}</td>
+                <td class="text-end">${{ row.reposiciones_total|intcomma }}</td>
+                <td class="text-end">${{ row.bonos|intcomma }}</td>
+                <td class="text-end fw-semibold">${{ row.total|intcomma }}</td>
                 <td class="text-end text-nowrap">
                   <a href="{% url 'pagos_historial' row.usuario.id %}" class="btn btn-outline-secondary btn-sm">
                     <i class="ri-time-line"></i>
@@ -249,8 +220,12 @@
 
         <div class="mb-3">
           <label class="form-label">Sucursal</label>
-          {{ form_bono.sucursal }}
-          <div class="form-text">Puedes buscar por nombre o cliente en el historial; aquí selecciona la sucursal exacta.</div>
+
+          <select name="sucursal" id="bonoSucursal" class="form-select" required>
+            <option value="">Seleccione un reponedor primero…</option>
+          </select>
+
+          <div class="form-text">Solo se muestran sucursales asignadas al reponedor seleccionado.</div>
         </div>
 
         <div class="mb-3">
@@ -267,7 +242,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <button type="submit" class="btn btn-warning"></i>Guardar</button>
+        <button type="submit" class="btn btn-warning">Guardar</button>
       </div>
     </form>
   </div>
@@ -295,5 +270,162 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const modal   = document.getElementById('modalBonoCrear');
+  const selUser = modal.querySelector('select[name="usuario"]');
+  const selSuc  = modal.querySelector('#bonoSucursal');
 
+  async function cargarSucursales(usuarioId, preselectId) {
+    // Limpieza inicial
+    selSuc.innerHTML = '';
+    selSuc.disabled = true;
+
+    if (!usuarioId) {
+      selSuc.innerHTML = '<option value="">Seleccione un reponedor primero…</option>';
+      return;
+    }
+
+    // Indicador de carga
+    const optLoading = document.createElement('option');
+    optLoading.value = '';
+    optLoading.textContent = 'Cargando sucursales…';
+    selSuc.appendChild(optLoading);
+
+    try {
+      const url = "{% url 'api_sucursales_por_reponedor' %}" + "?usuario_id=" + encodeURIComponent(usuarioId);
+      const resp = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const data = await resp.json();
+
+      selSuc.innerHTML = ''; // limpiar
+      if (data && Array.isArray(data.sucursales) && data.sucursales.length) {
+        for (const s of data.sucursales) {
+          const o = document.createElement('option');
+          o.value = s.id;
+          o.textContent = s.label;
+          selSuc.appendChild(o);
+        }
+        // Preselección (si viene desde botón en tabla)
+        if (preselectId) {
+          const opt = selSuc.querySelector(`option[value="${preselectId}"]`);
+          if (opt) opt.selected = true;
+        }
+        selSuc.disabled = false;
+      } else {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = 'Este reponedor no tiene sucursales asignadas.';
+        selSuc.appendChild(o);
+        selSuc.disabled = true;
+      }
+    } catch (err) {
+      selSuc.innerHTML = '';
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'Error cargando sucursales.';
+      selSuc.appendChild(o);
+      selSuc.disabled = true;
+    }
+  }
+
+  // Al abrir modal desde fila, precargamos usuario y sucursal (si viene)
+  modal.addEventListener('show.bs.modal', function (event) {
+    const btn = event.relatedTarget;
+    const preUserId = btn?.getAttribute('data-usuario') || '';
+    // Si llegó con usuario, setearlo y cargar sucursales
+    if (preUserId) {
+      if (selUser) selUser.value = preUserId;
+      const preSucursalId = btn?.getAttribute('data-sucursal') || '';
+      cargarSucursales(preUserId, preSucursalId);
+    } else {
+      // Si no hay usuario preseleccionado, limpiar sucursales
+      cargarSucursales('');
+    }
+  });
+
+  // Cuando cambia el reponedor en el modal, recargar sucursales
+  selUser?.addEventListener('change', function() {
+    cargarSucursales(this.value);
+  });
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const modal   = document.getElementById('modalBonoCrear');
+  const selUser = modal.querySelector('select[name="usuario"]');
+  const selSuc  = modal.querySelector('#bonoSucursal');
+
+  async function cargarSucursales(usuarioId, preselectId) {
+    // reset
+    selSuc.innerHTML = '';
+    selSuc.disabled = true;
+
+    if (!usuarioId) {
+      selSuc.innerHTML = '<option value="">Seleccione un reponedor primero…</option>';
+      return;
+    }
+
+    const loadingOpt = document.createElement('option');
+    loadingOpt.value = '';
+    loadingOpt.textContent = 'Cargando sucursales…';
+    selSuc.appendChild(loadingOpt);
+
+    try {
+      const url = "{% url 'api_sucursales_por_reponedor' %}" + "?usuario_id=" + encodeURIComponent(usuarioId);
+      const resp = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const data = await resp.json();
+
+      selSuc.innerHTML = '';
+      if (data && Array.isArray(data.sucursales) && data.sucursales.length) {
+        for (const s of data.sucursales) {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.label;
+          selSuc.appendChild(opt);
+        }
+        // preselección (si la fila pasó una sucursal)
+        if (preselectId) {
+          const pre = selSuc.querySelector(`option[value="${preselectId}"]`);
+          if (pre) pre.selected = true;
+        }
+        selSuc.disabled = false;
+      } else {
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = 'Este reponedor no tiene sucursales asignadas.';
+        selSuc.appendChild(none);
+        selSuc.disabled = true;
+      }
+    } catch (e) {
+      selSuc.innerHTML = '';
+      const err = document.createElement('option');
+      err.value = '';
+      err.textContent = 'Error cargando sucursales.';
+      selSuc.appendChild(err);
+      selSuc.disabled = true;
+    }
+  }
+
+  // Al abrir el modal: si se abrió desde una fila, autoselecciona al reponedor y carga sus sucursales
+  modal.addEventListener('show.bs.modal', function (event) {
+    const btn = event.relatedTarget;
+    const userId = btn?.getAttribute('data-usuario') || '';
+    const preSucursalId = btn?.getAttribute('data-sucursal') || '';
+
+    if (userId && selUser) {
+      selUser.value = userId;          // autoselecciona reponedor
+      cargarSucursales(userId, preSucursalId);  // carga sucursales del reponedor
+    } else {
+      // si se abre desde el botón superior (sin usuario), deja el selector vacío
+      cargarSucursales('');
+    }
+  });
+
+  // Si el usuario cambia manualmente dentro del modal, recargar sucursales
+  selUser?.addEventListener('change', function() {
+    cargarSucursales(this.value);
+  });
+});
+</script>
 {% endblock %}

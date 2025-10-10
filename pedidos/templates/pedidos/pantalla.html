@@ -1,0 +1,360 @@
+{% load static humanize %}
+<!doctype html>
+<html lang="es" data-bs-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sala de espera — Pedidos</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
+    <meta http-equiv="refresh" content="30">
+
+    <style>
+      :root{
+        /* Base clara de alta legibilidad */
+        --bg: #f5f7fb;
+        --panel: #ffffff;
+        --panel-2: #ffffff;
+        --ink: #111827;           /* texto principal */
+        --muted: #6b7280;         /* texto secundario */
+        --border: #e5e7eb;        /* líneas/bordes ligeros */
+        --chip-shadow: 0 4px 14px rgba(0,0,0,.08);
+
+        /* Colores por etapa (mantener identidad cromática) */
+        --c-recepcion:  #1f4f9b;  /* azul recepción */
+        --c-factura:    #185a8f;  /* azul-verdoso factura */
+        --c-armado:     #b58100;  /* dorado preparación */
+        --c-enruta:     #1d6ea6;  /* celeste en ruta */
+
+        /* Pasteles para tags (mismo matiz, más claro) */
+        --t-recepcion-bg: #e8f0ff;
+        --t-recepcion-bd: #cfe0ff;
+        --t-recepcion-tx: #103a7a;
+
+        --t-factura-bg: #e6f3ff;
+        --t-factura-bd: #cde8ff;
+        --t-factura-tx: #0f3b63;
+
+        --t-armado-bg: #fff3d9;
+        --t-armado-bd: #ffe4ad;
+        --t-armado-tx: #8a6200;
+
+        --t-enruta-bg: #e7f4ff;
+        --t-enruta-bd: #cfeaff;
+        --t-enruta-tx: #0e4f77;
+
+        /* Chips footer */
+        --t-entregado-bg: #e8f7ee;
+        --t-entregado-bd: #cdeedd;
+        --t-entregado-tx: #14532d;
+
+        --t-cancelado-bg: #fdecec;
+        --t-cancelado-bd: #f9d1d1;
+        --t-cancelado-tx: #7f1d1d;
+      }
+
+      html, body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      .screen-wrap {
+        /* NUEVO: ocupar toda la altura y permitir que el grid use el espacio restante */
+        min-height: 100vh;               /* antes: min-height:100% */
+        display: flex; flex-direction: column;
+        gap: 1.25rem;
+        padding: 1.25rem 1rem;
+      }
+
+      /* Header */
+      .screen-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+      .brand { display:flex; align-items:center; gap:1rem; }
+      .brand img { height: 44px; width:auto; object-fit:contain; }
+      .brand .title { font-weight:700; letter-spacing:.2px; font-size: 1.65rem; color: var(--ink); }
+      .clock { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 1.1rem; }
+      .badge-soft {
+        background:#f3f4f6; color:#374151; border:1px solid var(--border);
+      }
+
+      /* Grid de columnas */
+      .lanes {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(260px, 1fr));
+        gap: 1rem;
+
+        /* NUEVO: que este bloque se estire y deje sitio al footer */
+        flex: 1 1 auto;                 /* ocupa el espacio disponible */
+        min-height: 0;                   /* clave para que los hijos puedan hacer scroll */
+      }
+      @media (max-width: 1200px){ .lanes { grid-template-columns: repeat(2, 1fr); } }
+      @media (max-width: 640px){ .lanes { grid-template-columns: 1fr; } }
+
+      .lane {
+        background: var(--panel);
+        border-radius: 16px;
+        border: 1px solid var(--border);
+        box-shadow: 0 6px 16px rgba(17,24,39,.04);
+        display: flex; flex-direction: column;
+
+        /* NUEVO: sin min-height fijo; que crezca y permita scroll del body */
+        min-height: 0;
+      }
+      .lane-head {
+        padding: .9rem 1rem .7rem;
+        border-bottom: 1px solid var(--border);
+        display:flex; align-items:center; justify-content:space-between;
+        flex: 0 0 auto;                 /* NUEVO: altura fija del header */
+      }
+      .lane-title { display:flex; align-items:center; gap:.55rem; font-weight:700; font-size: 1.1rem; }
+      .lane-count {
+        background:#f9fafb; border:1px solid var(--border);
+        padding:.25rem .6rem; border-radius: 999px;
+        font-weight:700; font-size:.9rem; color:#111827;
+      }
+
+      .lane-body {
+        /* NUEVO: el área scrolleable de cada columna */
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: .8rem;
+        overflow: auto;                 /* scroll aquí */
+      }
+
+      .queue {
+        display:flex; flex-direction:column; gap:.7rem; margin:0; padding:0; list-style:none;
+        /* NUEVO: sin max-height; el scroll lo maneja .lane-body */
+      }
+      /* Scrollbar suave */
+      .lane-body::-webkit-scrollbar{ width: 8px; }
+      .lane-body::-webkit-scrollbar-thumb{ background:#cbd5e1; border-radius:8px; }
+      .lane-body { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+
+      /* Tarjeta horizontal optimizada (distribuye el espacio) */
+      .card-row {
+        display:flex; align-items:center; justify-content:space-between; gap:1rem;
+        background: #fff; border:1px solid var(--border);
+        border-radius: 14px; padding: .9rem 1.1rem;
+      }
+
+      /* Número de pedido más discreto */
+      .num {
+        min-width: 6ch; text-align:center;
+        background:#f3f4f6;
+        border:1px solid var(--border);
+        border-radius: 10px;
+        padding:.35rem .6rem;
+        font-size: .95rem; font-weight:700; letter-spacing:.2px;
+        color:#111827;
+        flex-shrink:0;
+      }
+
+      /* Info central */
+      .meta {
+        flex:1; min-width:0;
+        display:flex; flex-direction:column; justify-content:center;
+      }
+      .cliente {
+        font-weight:700; font-size:1.08rem;
+        white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+        color:#111827;
+      }
+      .sub {
+        color: var(--muted); font-size:.95rem;
+        display:flex; align-items:center; gap:.6rem; flex-wrap:wrap;
+      }
+
+      /* Tags por estado (mismo matiz, versión pastel) */
+      .tag { border-radius: 999px; padding: .14rem .65rem; font-size: .82rem; font-weight:700; border:1px solid transparent; white-space:nowrap; }
+      .tag-recibido  { background: var(--t-recepcion-bg); border-color: var(--t-recepcion-bd); color: var(--t-recepcion-tx); }
+      .tag-factura   { background: var(--t-factura-bg);   border-color: var(--t-factura-bd);   color: var(--t-factura-tx); }
+      .tag-armado    { background: var(--t-armado-bg);    border-color: var(--t-armado-bd);    color: var(--t-armado-tx); }
+      .tag-en_ruta   { background: var(--t-enruta-bg);    border-color: var(--t-enruta-bd);    color: var(--t-enruta-tx); }
+
+      /* Colores del título por lane (mantener identidad) */
+      .lane-recepcion   .lane-title { color: var(--c-recepcion); }
+      .lane-facturado   .lane-title { color: var(--c-factura); }
+      .lane-preparacion .lane-title { color: var(--c-armado); }
+      .lane-enruta      .lane-title { color: var(--c-enruta); }
+
+      /* Footer con contadores (queda siempre visible) */
+      .footer-stats {
+        display:flex; align-items:center; justify-content:center; gap:1.25rem;
+        margin-top: .35rem;
+        flex: 0 0 auto;                 /* NUEVO: altura fija del footer */
+      }
+      .chip {
+        display:inline-flex; align-items:center; gap:.5rem;
+        border-radius: 999px; padding: .4rem .9rem; font-weight:800;
+        font-size: 1rem; letter-spacing:.2px; border:1px solid transparent;
+        box-shadow: var(--chip-shadow);
+      }
+      .chip i { font-size:1.1rem; }
+      .chip-entregado { background: var(--t-entregado-bg); border-color: var(--t-entregado-bd); color: var(--t-entregado-tx); }
+      .chip-cancelado { background: var(--t-cancelado-bg); border-color: var(--t-cancelado-bd); color: var(--t-cancelado-tx); }
+    </style>
+  </head>
+  <body>
+    <div class="screen-wrap container-fluid">
+
+      <!-- HEADER -->
+      <div class="screen-header">
+        <div class="brand">
+          <img src="{% static 'img/logo-cocalan-login.jpg' %}" alt="Cocalán" />
+          <div class="title ms-5">Sala de Espera — Pedidos</div>
+        </div>
+        <div class="d-flex align-items-center gap-2 gap-sm-3">
+          <span class="clock" id="clock"></span>
+          <span class="badge rounded-pill badge-soft">
+            Actualiza cada 30&nbsp;s
+          </span>
+        </div>
+      </div>
+
+      <!-- LANES (ocupa el alto disponible; scroll interno por columna) -->
+      <div class="lanes">
+
+        <!-- Recepción -->
+        <section class="lane lane-recepcion">
+          <div class="lane-head">
+            <div class="lane-title"><i class="ri-inbox-archive-line"></i> Recepción</div>
+            <div class="lane-count">{{ counts.recepcion|default:0 }}</div>
+          </div>
+          <div class="lane-body">
+            <ul class="queue">
+              {% for p in recepcion %}
+                <li class="card-row">
+                  <div class="num">#{{ p.numero }}</div>
+                  <div class="meta">
+                    <div class="cliente">{{ p.cliente.nombre }}</div>
+                    <div class="sub">
+                      <span class="tag tag-recibido">Recibido</span>
+                      <span>·</span>
+                      {% with ts=p.estado_ts|default_if_none:p.fecha_creado %}
+                        <span>{{ ts|date:"d/m/Y H:i" }}</span>
+                      {% endwith %}
+                    </div>
+                  </div>
+                </li>
+              {% empty %}
+                <li class="text-center text-muted py-3">Sin pedidos en esta etapa</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </section>
+
+        <!-- Facturado -->
+        <section class="lane lane-facturado">
+          <div class="lane-head">
+            <div class="lane-title"><i class="ri-file-list-3-line"></i> Facturado</div>
+            <div class="lane-count">{{ counts.facturado|default:0 }}</div>
+          </div>
+          <div class="lane-body">
+            <ul class="queue">
+              {% for p in facturado %}
+                <li class="card-row">
+                  <div class="num">#{{ p.numero }}</div>
+                  <div class="meta">
+                    <div class="cliente">{{ p.cliente.nombre }}</div>
+                    <div class="sub">
+                      <span class="tag tag-factura">Factura</span>
+                      <span>·</span>
+                      {% with ts=p.estado_ts|default_if_none:p.fecha_creado %}
+                        <span>{{ ts|date:"d/m/Y H:i" }}</span>
+                      {% endwith %}
+                    </div>
+                  </div>
+                </li>
+              {% empty %}
+                <li class="text-center text-muted py-3">Sin pedidos en esta etapa</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </section>
+
+        <!-- Preparación -->
+        <section class="lane lane-preparacion">
+          <div class="lane-head">
+            <div class="lane-title"><i class="ri-tools-line"></i> Preparación</div>
+            <div class="lane-count">{{ counts.preparacion|default:0 }}</div>
+          </div>
+          <div class="lane-body">
+            <ul class="queue">
+              {% for p in preparacion %}
+                <li class="card-row">
+                  <div class="num">#{{ p.numero }}</div>
+                  <div class="meta">
+                    <div class="cliente">{{ p.cliente.nombre }}</div>
+                    <div class="sub">
+                      <span class="tag tag-armado">Armado</span>
+                      <span>·</span>
+                      {% with ts=p.estado_ts|default_if_none:p.fecha_creado %}
+                        <span>{{ ts|date:"d/m/Y H:i" }}</span>
+                      {% endwith %}
+                    </div>
+                  </div>
+                </li>
+              {% empty %}
+                <li class="text-center text-muted py-3">Sin pedidos en esta etapa</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </section>
+
+        <!-- En ruta -->
+        <section class="lane lane-enruta">
+          <div class="lane-head">
+            <div class="lane-title"><i class="ri-truck-line"></i> En ruta</div>
+            <div class="lane-count">{{ counts.en_ruta|default:0 }}</div>
+          </div>
+          <div class="lane-body">
+            <ul class="queue">
+              {% for p in en_ruta %}
+                <li class="card-row">
+                  <div class="num">#{{ p.numero }}</div>
+                  <div class="meta">
+                    <div class="cliente">{{ p.cliente.nombre }}</div>
+                    <div class="sub">
+                      <span class="tag tag-en_ruta">Despacho</span>
+                      <span>·</span>
+                      {% with ts=p.estado_ts|default_if_none:p.fecha_creado %}
+                        <span>{{ ts|date:"d/m/Y H:i" }}</span>
+                      {% endwith %}
+                    </div>
+                  </div>
+                </li>
+              {% empty %}
+                <li class="text-center text-muted py-3">Sin pedidos en esta etapa</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- FOOTER (siempre visible) -->
+      <div class="footer-stats">
+        <span class="chip chip-entregado">
+          <i class="ri-check-double-line"></i> Entregados: {{ counts.entregado|default:0 }}
+        </span>
+        <span class="chip chip-cancelado">
+          <i class="ri-close-circle-line"></i> Cancelados: {{ counts.cancelado|default:0 }}
+        </span>
+      </div>
+
+    </div>
+
+    <script>
+      function pad(n){ return String(n).padStart(2,'0'); }
+      function tick(){
+        const d = new Date();
+        const hh = pad(d.getHours()), mm = pad(d.getMinutes());
+        const day = pad(d.getDate()), mon = pad(d.getMonth()+1), yy = d.getFullYear();
+        const el = document.getElementById("clock");
+        if(el) el.textContent = `${hh}:${mm} · ${day}/${mon}/${yy}`;
+      }
+      tick(); setInterval(tick, 1000);
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

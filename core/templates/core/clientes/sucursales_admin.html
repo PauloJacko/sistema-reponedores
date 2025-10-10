@@ -36,22 +36,43 @@
     </div>
   {% endif %}
 
-  <div class="card border-0 shadow-sm mb-3">
-    <div class="card-body d-flex flex-wrap align-items-center gap-2">
-      <form method="get" class="d-flex flex-wrap gap-2 align-items-center flex-grow-1">
-        <select name="cliente" class="form-select form-select-sm" style="max-width:260px;">
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-center">
+
+      <!-- Cliente -->
+      <div class="col-12 col-md-auto">
+        <select name="cliente" class="form-select form-select-sm">
           <option value="">Todos los clientes</option>
           {% for c in clientes %}
             <option value="{{ c.id }}" {% if f_cliente == c.id|stringformat:"s" %}selected{% endif %}>{{ c.nombre }}</option>
           {% endfor %}
         </select>
+      </div>
 
-        <div class="input-group input-group-sm" style="max-width:420px;">
-          <span class="input-group-text border-0 bg-body"><i class="ri-search-line"></i></span>
+      <!-- Buscar sucursal -->
+      <div class="col-12 col-md-auto">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text border-0 bg-body">
+            <i class="ri-search-line"></i>
+          </span>
           <input type="search" name="q" value="{{ f_q }}" class="form-control" placeholder="Buscar sucursal...">
         </div>
+      </div>
 
-        <select name="o" class="form-select form-select-sm" style="max-width:220px;">
+      <!-- Buscar por código -->
+      <div class="col-12 col-md-auto">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text border-0 bg-body">
+            <i class="ri-barcode-line"></i>
+          </span>
+          <input type="search" name="codigo" value="{{ f_codigo }}" class="form-control" placeholder="Buscar por código">
+        </div>
+      </div>
+
+      <!-- Orden -->
+      <div class="col-12 col-md-auto">
+        <select name="o" class="form-select form-select-sm">
           <option value="orden" {% if f_o == "orden" %}selected{% endif %}>Orden personalizado</option>
           <option value="nombre" {% if f_o == "nombre" %}selected{% endif %}>Nombre (A–Z)</option>
           <option value="nombre_desc" {% if f_o == "nombre_desc" %}selected{% endif %}>Nombre (Z–A)</option>
@@ -60,39 +81,72 @@
           <option value="activo" {% if f_o == "activo" %}selected{% endif %}>Activas primero</option>
           <option value="recientes" {% if f_o == "recientes" %}selected{% endif %}>Recientes</option>
         </select>
+      </div>
 
-        <button class="btn btn-sm btn-warning text-dark"><i class="ri-equalizer-line me-1"></i> Aplicar</button>
-      </form>
+      <!-- Botón aplicar -->
+      <div class="col-12 col-md-auto">
+        <button class="btn btn-sm btn-warning text-dark">
+          <i class="ri-equalizer-line me-1"></i> Aplicar
+        </button>
+      </div>
 
-      <button id="btnGuardarOrden" type="button" class="btn btn-sm btn-outline-primary ms-auto d-none">
-        <i class="ri-save-3-line me-1"></i> Guardar orden
-      </button>
-    </div>
+    </form>
   </div>
+</div>
+
 
   <div class="suc-grid" id="sucGrid">
   {% for s in sucursales %}
-    <div class="card suc-card border rounded-3 mb-2" data-id="{{ s.id }}">
+    <div class="card suc-card border rounded-3 mb-2"
+     data-id="{{ s.id }}"
+     data-codigo="{{ s.codigo }}"
+     {% with trs=s.tipos_reposicion.all %}
+       data-tipos="{% for t in trs %}{{ t.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+     {% endwith %}>
       <div class="card-body d-flex justify-content-between align-items-start p-3">
         
-        <!-- Contenido -->
+      <!-- Contenido -->
         <div class="me-3 flex-grow-1">
-          <div class="d-flex align-items-center mb-1">
-            <span class="me-2 text-muted drag-handle" title="Arrastrar para reordenar">
+          <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+            <span class="text-muted drag-handle" title="Arrastrar para reordenar">
               <i class="ri-drag-move-2-line"></i>
             </span>
+
             <span class="fw-semibold">{{ s.nombre }}</span>
+
+            {% if s.codigo %}
+              <span class="badge bg-secondary-subtle text-secondary-emphasis border small">
+                Código: {{ s.codigo }}
+              </span>
+            {% endif %}
+            </div>
+          <div class="mb-1">
+            {# Tipos de reposición (badges) #}
+            {% with trs=s.tipos_reposicion.all %}
+              {% if trs %}
+                {% for t in trs %}
+                  <span class="badge rounded-pill bg-info-subtle text-info-emphasis border small">
+                    {{ t.nombre }}
+                  </span>
+                {% endfor %}
+              {% else %}
+                <span class="text-muted small">Sin tipos asignados</span>
+              {% endif %}
+            {% endwith %}
           </div>
+
           <div class="text-muted small">
             {{ s.direccion }}
             {% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}
             {% if s.region %} ({{ s.region.nombre }}){% endif %}
           </div>
+
           <div class="text-muted small">
             {% if s.telefono %}{{ s.telefono }}{% endif %}
             {% if s.telefono and s.email_contacto %} · {% endif %}
             {% if s.email_contacto %}{{ s.email_contacto }}{% endif %}
           </div>
+
           <div class="mt-2">
             {% if s.activo %}
               <span class="badge bg-success-subtle text-success">
@@ -108,21 +162,24 @@
 
         <!-- Acciones -->
         <div class="suc-actions d-flex flex-column gap-1">
+          {# ... tu botón Editar y el form Eliminar tal como ya los tienes ... #}
           <button type="button"
-                  class="btn btn-sm btn-outline-warning text-dark js-edit-suc"
-                  title="Editar"
-                  data-edit-url="{% url 'sucursal_editar' s.id %}"
-                  data-sucursal='{
-                    "id": {{ s.id }},
-                    "cliente": {{ s.cliente_id }},
-                    "nombre": "{{ s.nombre|escapejs }}",
-                    "direccion": "{{ s.direccion|escapejs }}",
-                    "region": "{{ s.region_id|default_if_none:"" }}",
-                    "comuna": "{{ s.comuna_id|default_if_none:"" }}",
-                    "telefono": "{{ s.telefono|default_if_none:""|escapejs }}",
-                    "email_contacto": "{{ s.email_contacto|default_if_none:""|escapejs }}",
-                    "activo": "{{ s.activo|yesno:"1,0" }}"
-                  }'>
+            class="btn btn-sm btn-outline-warning text-dark js-edit-suc"
+            title="Editar"
+            data-edit-url="{% url 'sucursal_editar' s.id %}"
+            data-sucursal='{
+              "id": {{ s.id }},
+              "cliente": {{ s.cliente_id }},
+              "codigo": "{{ s.codigo|escapejs }}",
+              "nombre": "{{ s.nombre|escapejs }}",
+              "direccion": "{{ s.direccion|escapejs }}",
+              "region": "{{ s.region_id|default_if_none:"" }}",
+              "comuna": "{{ s.comuna_id|default_if_none:"" }}",
+              "telefono": "{{ s.telefono|default_if_none:""|escapejs }}",
+              "email_contacto": "{{ s.email_contacto|default_if_none:""|escapejs }}",
+              "activo": "{{ s.activo|yesno:"1,0" }}",
+              "tipos": "{% for t in s.tipos_reposicion.all %}{{ t.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+            }'>
             <i class="ri-pencil-line"></i>
           </button>
 
@@ -135,7 +192,6 @@
             </button>
           </form>
         </div>
-
       </div>
     </div>
   {% empty %}
@@ -164,11 +220,18 @@
           <input type="hidden" name="sucursal_id" id="sucEId"/>
 
           <div class="row g-3">
-            <div class="col-12 col-md-7">
+            <!-- CÓDIGO -->
+            <div class="col-12 col-md-4">
+              <label for="sucECodigo" class="form-label small mb-1">Código</label>
+              <input name="codigo" id="sucECodigo" type="text" class="form-control form-control-sm" required>
+            </div>
+
+            <div class="col-12 col-md-5">
               <label for="sucENombre" class="form-label small mb-1">Nombre</label>
               <input name="nombre" id="sucENombre" type="text" class="form-control form-control-sm" required>
             </div>
-            <div class="col-12 col-md-5">
+
+            <div class="col-12 col-md-3">
               <label for="sucEActivo" class="form-label small mb-1 d-block">Estado</label>
               <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" name="activo" id="sucEActivo">
@@ -188,12 +251,40 @@
                 {% for r in regiones %}<option value="{{ r.id }}">{{ r.nombre }}</option>{% endfor %}
               </select>
             </div>
+
             <div class="col-12 col-md-6">
               <label for="sucEComuna" class="form-label small mb-1">Comuna</label>
               <select id="sucEComuna" name="comuna" class="form-select form-select-sm">
                 <option value="">—</option>
                 {% for c in comunas %}<option value="{{ c.id }}" data-region="{{ c.region_id }}">{{ c.nombre }}</option>{% endfor %}
               </select>
+            </div>
+
+            <!-- TIPOS DE REPOSICIÓN -->
+            <div class="col-12">
+            <fieldset class="mb-2">
+              <legend class="small mb-1">Tipos de reposición</legend>
+
+              {% if tipos_reposicion %}
+                <div class="row g-2" id="tiposRepoGrid">
+                  {% for t in tipos_reposicion %}
+                    <div class="col-12 col-sm-6 col-lg-4">
+                      <div class="form-check">
+                        <input class="form-check-input js-tr-edit"
+                              type="checkbox"
+                              id="sucETr{{ t.id }}"
+                              name="tipos_reposicion"
+                              value="{{ t.id }}">
+                        <label class="form-check-label small" for="sucETr{{ t.id }}">{{ t.nombre }}</label>
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <div class="text-muted small">No hay tipos configurados.</div>
+              {% endif %}
+              <div class="form-text">Puedes seleccionar una o más opciones.</div>
+            </fieldset>
             </div>
 
             <div class="col-12 col-md-6">
@@ -252,7 +343,6 @@
     if (window.alertify?.success) {
       alertify.success(msg);
     } else {
-      // fallback sencillo
       console.log("✔", msg);
     }
   }
@@ -276,8 +366,8 @@
   if (grid && dragEnabled && window.Sortable) {
     const sortable = new Sortable(grid, {
       animation: 150,
-      handle: ".drag-handle",   // sólo arrastrar desde el ícono
-      draggable: ".suc-card",   // tarjetas arrastrables
+      handle: ".drag-handle",
+      draggable: ".suc-card",
       onEnd: () => { btnGuardar?.classList.remove("d-none"); }
     });
 
@@ -288,7 +378,6 @@
         payload.orden.push({ id: Number(el.dataset.id), orden: idx + 1 });
       });
 
-      // Estado de carga en el botón
       const originalHTML = btnGuardar.innerHTML;
       btnGuardar.disabled = true;
       btnGuardar.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Guardando…`;
@@ -318,7 +407,7 @@
   }
 
   // -------------------------
-  // Eliminar con confirmación (Alertify → botón Eliminar rojo)
+  // Eliminar con confirmación
   // -------------------------
   document.addEventListener("click", function (e) {
     const delBtn = e.target.closest(".js-del-suc");
@@ -345,8 +434,6 @@
         .set("reverseButtons", true)
         .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
 
-      // Aplicar clases Bootstrap a los botones del diálogo
-
       setTimeout(() => {
         const ok = document.querySelector(".ajs-ok");
         const cancel = document.querySelector(".ajs-cancel");
@@ -361,7 +448,6 @@
   document.addEventListener("click", function (e) {
     const btn = e.target.closest(".js-edit-suc");
     if (!btn) return;
-
   });
 })();
 </script>
@@ -373,7 +459,6 @@
 ===================================================== -->
 <script>
 (function(){
-  // Vinculador dinámico Región → Comuna
   function linkRegionComuna(regionSel, comunaSel){
     function filtrar() {
       const rid = (regionSel.value || "").toString();
@@ -393,49 +478,76 @@
     filtrar();
   }
 
+  function safeParseJSON(str){
+    try { return JSON.parse(str || "{}"); }
+    catch(_) { return {}; }
+  }
+
   document.addEventListener('DOMContentLoaded', function(){
     const editModal = document.getElementById('modalEditSucursal');
     if (!editModal) return;
 
-    // Click en botón editar → rellenar formulario
     document.addEventListener('click', function(e){
       const btn = e.target.closest('.js-edit-suc');
       if (!btn) return;
 
-      const data = JSON.parse(btn.dataset.sucursal);
-      const form = document.getElementById('formEditSucursal');
+      try {
+        const form = document.getElementById('formEditSucursal');
+        if (!form) return;
 
-      // Set action del form al endpoint de edición
-      form.action = btn.dataset.editUrl;
+        const card = btn.closest('.card[data-id]');
+        const data = safeParseJSON(btn.dataset.sucursal || "{}");
 
-      // Rellenar campos
-      document.getElementById('sucEId').value = data.id || '';
-      document.getElementById('sucEClienteId').value = data.cliente || '';
-      document.getElementById('sucENombre').value = data.nombre || '';
-      document.getElementById('sucEDireccion').value = data.direccion || '';
-      document.getElementById('sucETelefono').value = data.telefono || '';
-      document.getElementById('sucEEmail').value = data.email_contacto || '';
-      document.getElementById('sucEActivo').checked = (data.activo === '1');
+        form.action = btn.dataset.editUrl || form.action;
 
-      // Región → Comuna
-      const r = document.getElementById('sucERegion');
-      const c = document.getElementById('sucEComuna');
-      if (r && c) {
-        r.value = (data.region || '').toString();
-        linkRegionComuna(r, c);
-        c.value = (data.comuna || '').toString();
+        document.getElementById('sucEId').value        = data.id || (card?.dataset.id || '');
+        document.getElementById('sucEClienteId').value = data.cliente || document.getElementById('sucClienteId')?.value || '';
+        document.getElementById('sucENombre').value    = data.nombre || (card?.dataset.nombre || '');
+        document.getElementById('sucEDireccion').value = data.direccion || (card?.dataset.direccion || '');
+        document.getElementById('sucETelefono').value  = data.telefono || (card?.dataset.telefono || '');
+        document.getElementById('sucEEmail').value     = data.email_contacto || (card?.dataset.email || '');
+        document.getElementById('sucEActivo').checked  = (data.activo === '1') || (card?.dataset.activo === '1');
+
+        const fCodigo = document.getElementById('sucECodigo');
+        if (fCodigo) fCodigo.value = (data.codigo || card?.dataset.codigo || '');
+
+        const r = document.getElementById('sucERegion');
+        const c = document.getElementById('sucEComuna');
+        if (r && c) {
+          r.value = (data.region || card?.dataset.region || '').toString();
+          linkRegionComuna(r, c);
+          c.value = (data.comuna || card?.dataset.comuna || '').toString();
+        }
+
+        // Tipos de reposición (pre-check)
+        let tiposIds = [];
+        if (data.tipos) {
+          tiposIds = String(data.tipos).split(',').map(s => s.trim()).filter(Boolean);
+        } else if (card?.dataset.tipos) {
+          tiposIds = card.dataset.tipos.split(',').map(s => s.trim()).filter(Boolean);
+        }
+
+        const tiposInputs = form.querySelectorAll('input.js-tr-edit[name="tipos_reposicion"]');
+        tiposInputs.forEach(cb => { cb.checked = tiposIds.includes(cb.value); });
+
+        console.log("TIPOS en DOM (click):", tiposInputs.length);
+        console.log("TIPOS IDs a marcar:", tiposIds);
+
+        const bsModal = bootstrap.Modal.getOrCreateInstance(editModal);
+        bsModal.show();
+      } catch (err) {
+        console.error("Error al abrir modal de sucursal:", err);
+        bootstrap.Modal.getOrCreateInstance(editModal).show();
       }
-
-      // Abrir modal de edición
-      const bsModal = bootstrap.Modal.getOrCreateInstance(editModal);
-      bsModal.show();
     });
 
-    // Al abrir modal: asegurar vínculo Región → Comuna
     editModal.addEventListener('shown.bs.modal', function(){
       const r = document.getElementById('sucERegion');
       const c = document.getElementById('sucEComuna');
       if (r && c) linkRegionComuna(r, c);
+
+      const numTiposShown = editModal.querySelectorAll('#formEditSucursal input[name="tipos_reposicion"]').length;
+      console.log("TIPOS en DOM (shown):", numTiposShown);
     });
   });
 })();
@@ -448,9 +560,8 @@
 document.querySelectorAll('#messages .alert').forEach(function (el) {
   setTimeout(function () {
     bootstrap.Alert.getOrCreateInstance(el).close();
-  }, 4000); // se cierra solo a los 4s
+  }, 4000);
 });
 </script>
-
 
 {% endblock %}

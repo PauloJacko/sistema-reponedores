@@ -2,11 +2,11 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
-from .forms import EmailLoginForm, UsuarioUpdateForm, UsuarioCreateForm, ProductoCreateForm, ProductoUpdateForm, ProductoForm, ClienteForm, SucursalForm, CategoriaForm, UnidadForm
-from .models import Usuario, Producto, Cliente, Sucursal, Reposicion, Rol, Categoria, Unidad, Region, Comuna, BonoReponedor, ComisionFijaReponedor, ReposicionArchivo, ReposicionProducto
-from django.views.decorators.http import require_POST
+from .forms import EmailLoginForm, UsuarioUpdateForm, UsuarioCreateForm, ProductoCreateForm, ProductoUpdateForm, ProductoForm, ClienteForm, SucursalForm, CategoriaForm, UnidadForm, AsignacionSucursalFormSet
+from .models import Usuario, Producto, Cliente, Sucursal, Reposicion, Rol, Categoria, Unidad, Region, Comuna, BonoReponedor, ComisionFijaReponedor, ReposicionArchivo, ReposicionProducto, TipoReposicion, AsignacionSucursal
+from django.views.decorators.http import require_POST, require_GET
 from django.db.models.deletion import ProtectedError
-from django.db.models import Q, F, Count, Sum
+from django.db.models import Q, F, Count, Sum, Prefetch, Max
 from django.db import transaction, IntegrityError
 from datetime import date, datetime
 from calendar import monthrange
@@ -15,6 +15,10 @@ from .forms_pagos import UpdateComisionFijaForm, BonoReponedorForm
 from decimal import Decimal
 from .decorators import role_required
 from django.utils import timezone
+from django.core.exceptions import ValidationError
+from .forms import AsignacionSucursalFormSet
+from django.http import JsonResponse, HttpResponseBadRequest
+from django.template.loader import render_to_string
 
 def _next_or_clientes(request):
     return request.POST.get("next") or request.GET.get("next") or "clientes"
@@ -115,12 +119,16 @@ def dashboard_superuser(request):
 
 # USUARIOS/EDITAR/ELIMINAR
 
+class _RollbackCreateUsuario(Exception):
+    """Excepción interna para hacer rollback limpio y re-renderizar el formulario."""
+    pass
+
 @login_required
 def usuarios_view(request):
-    # filtros
-    q = (request.GET.get("q") or "").strip()
+    # ------- Filtros -------
+    q      = (request.GET.get("q") or "").strip()
     rol_id = request.GET.get("rol") or ""
-    tipo = request.GET.get("tipo") or ""
+    tipo   = request.GET.get("tipo") or ""
     activo = request.GET.get("activo") or ""
 
     usuarios_qs = (
@@ -130,7 +138,11 @@ def usuarios_view(request):
         .order_by("nombre")
     )
     if q:
-        usuarios_qs = usuarios_qs.filter(Q(nombre__icontains=q) | Q(apellido__icontains=q) | Q(correo__icontains=q))
+        usuarios_qs = usuarios_qs.filter(
+            Q(nombre__icontains=q) |
+            Q(apellido__icontains=q) |
+            Q(correo__icontains=q)
+        )
     if rol_id:
         usuarios_qs = usuarios_qs.filter(rol_id=rol_id)
     if tipo in {"interno", "externo"}:
@@ -138,40 +150,156 @@ def usuarios_view(request):
     if activo in {"1", "0"}:
         usuarios_qs = usuarios_qs.filter(activo=(activo == "1"))
 
-    # POST crear desde modal
+    # ------- POST: crear desde modal -------
     if request.method == "POST":
         form = UsuarioCreateForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Usuario creado correctamente.")
-            return redirect("usuarios")
-        else:
-            messages.error(request, "Revisa los errores del formulario.")
-    else:
-        form = UsuarioCreateForm()
+        # formset "vacío" para re-render en caso de error
+        formset = AsignacionSucursalFormSet(prefix="asg")
 
-    roles = Rol.objects.exclude(Q(nombre__iexact="admin") | Q(nombre__iexact="administrador")).order_by("nombre")
+        try:
+            if not form.is_valid():
+                messages.error(request, "Revisa los errores del formulario.")
+                raise _RollbackCreateUsuario()
+
+            rol_obj = form.cleaned_data.get("rol")
+            rol_nombre = (rol_obj.nombre if rol_obj else "").strip().lower()
+
+            with transaction.atomic():
+                # Crea usuario (incluye tu sync con auth_user dentro del Form.save())
+                usuario = form.save(commit=True)
+
+                # Si es RE-P-O-N-E-D-O-R -> procesar formset
+                if rol_nombre == "reponedor":
+                    formset = AsignacionSucursalFormSet(
+                        request.POST, request.FILES,
+                        instance=usuario, prefix="asg"
+                    )
+
+                    if not formset.is_valid():
+                        messages.error(request, "Revisa las asignaciones de sucursal.")
+                        raise _RollbackCreateUsuario()
+
+                    # Guarda todas las filas (nuevas, editadas y borra las marcadas)
+                    formset.save()
+
+                    # Verificación **en BD**: debe quedar al menos una asignación (puede ser activa o no, ajusta si quieres)
+                    asign_count = AsignacionSucursal.objects.filter(usuario=usuario).count()
+                    if asign_count == 0:
+                        messages.error(
+                            request,
+                            "Para un usuario Reponedor debes asignar al menos una sucursal con su valor mensual."
+                        )
+                        # Dispara rollback total de la transacción
+                        raise _RollbackCreateUsuario()
+
+                messages.success(request, "Usuario creado correctamente.")
+                return redirect("usuarios")
+
+        except _RollbackCreateUsuario:
+            # Re-render con lo que tengamos (form y formset con errores si los hubo)
+            roles = Rol.objects.exclude(
+                Q(nombre__iexact="admin") | Q(nombre__iexact="administrador")
+            ).order_by("nombre")
+            contexto = {
+                "usuarios": usuarios_qs,
+                "form": form,
+                "formset": formset,
+                "roles": roles,
+                "f_q": q, "f_rol": rol_id, "f_tipo": tipo, "f_activo": activo,
+                "tipo_choices": Usuario.EXTERNO_INTERNO,
+            }
+            return render(request, "core/usuarios/usuarios.html", contexto)
+
+    # ------- GET -------
+    form = UsuarioCreateForm()
+    formset = AsignacionSucursalFormSet(prefix="asg")
+    roles = Rol.objects.exclude(
+        Q(nombre__iexact="admin") | Q(nombre__iexact="administrador")
+    ).order_by("nombre")
 
     contexto = {
         "usuarios": usuarios_qs,
         "form": form,
+        "formset": formset,
         "roles": roles,
         "f_q": q, "f_rol": rol_id, "f_tipo": tipo, "f_activo": activo,
         "tipo_choices": Usuario.EXTERNO_INTERNO,
     }
     return render(request, "core/usuarios/usuarios.html", contexto)
 
+
+@login_required
+def usuario_asignaciones_partial(request, pk):
+    """
+    Devuelve el bloque HTML del formset de Asignaciones para el modal de EDITAR.
+    Se carga vía fetch al abrir el modal.
+    """
+    usuario = get_object_or_404(Usuario, pk=pk)
+    formset = AsignacionSucursalFormSet(instance=usuario, prefix="asge")
+    html = render_to_string(
+        "core/usuarios/_asignaciones_formset_edit.html",
+        {"formset": formset},
+        request=request,
+    )
+    return JsonResponse({"html": html})
+
 @login_required
 @require_POST
 def usuario_edit_view(request, pk):
+    """
+    Edita datos del usuario y, si el rol es 'Reponedor', procesa el formset
+    de asignaciones con prefix 'asge'. Si NO es reponedor, elimina todas las
+    asignaciones del usuario.
+    """
     usuario = get_object_or_404(Usuario, pk=pk)
+    next_url = request.POST.get("next") or "usuarios"
+
     form = UsuarioUpdateForm(request.POST, request.FILES, instance=usuario)
-    if form.is_valid():
-        form.save()
-        messages.success(request, "Usuario actualizado correctamente.")
-    else:
+
+    if not form.is_valid():
+        for field, errs in form.errors.items():
+            for e in errs:
+                messages.error(request, f"{field}: {e}")
         messages.error(request, "Revisa los datos del formulario.")
-    return redirect(request.POST.get("next") or "usuarios")
+        return redirect(next_url)
+
+    rol_obj = form.cleaned_data.get("rol")
+    rol_nombre = (rol_obj.nombre if rol_obj else "").strip().lower()
+
+    try:
+        with transaction.atomic():
+            # Guarda campos base (+ sincroniza auth_user)
+            form.save(commit=True)
+
+            if rol_nombre == "reponedor":
+                formset = AsignacionSucursalFormSet(
+                    request.POST, request.FILES,
+                    instance=usuario, prefix="asge"
+                )
+                if not formset.is_valid():
+                    messages.error(request, "Revisa las asignaciones de sucursal.")
+                    return redirect(next_url)
+
+                formset.save()
+
+                # Asegurar al menos una asignación al finalizar
+                if AsignacionSucursal.objects.filter(usuario=usuario).count() == 0:
+                    messages.error(
+                        request,
+                        "Para un usuario Reponedor debes asignar al menos una sucursal con su valor mensual."
+                    )
+                    raise transaction.TransactionManagementError("Sin asignaciones")
+
+            else:
+                # No es reponedor → sin asignaciones
+                AsignacionSucursal.objects.filter(usuario=usuario).delete()
+
+            messages.success(request, "Usuario actualizado correctamente.")
+            return redirect(next_url)
+
+    except Exception:
+        # Si hubo error en formset o constraint, ya hay mensaje arriba
+        return redirect(next_url)
 
 
 @login_required
@@ -186,6 +314,25 @@ def usuario_delete_view(request, pk):
     except Exception:
         messages.error(request, "Ocurrió un error al intentar eliminar el usuario.")
     return redirect(request.POST.get("next") or "usuarios")
+
+@login_required
+def usuario_sucursales_partial(request, pk):
+    usuario = get_object_or_404(Usuario, pk=pk)
+
+    asignaciones = (
+        AsignacionSucursal.objects
+        .filter(usuario=usuario)
+        .select_related("sucursal", "sucursal__cliente", "sucursal__region", "sucursal__comuna")
+        .order_by("sucursal__cliente__nombre", "sucursal__nombre", "sucursal__codigo")
+    )
+    total_valor = sum(a.valor_mensual for a in asignaciones)
+
+    html = render_to_string(
+        "core/usuarios/_usuario_sucursales_list.html",
+        {"usuario": usuario, "asignaciones": asignaciones, "total_valor": total_valor},
+        request=request,
+    )
+    return JsonResponse({"html": html})
 
 # PRODUCTOS/EDITAR/ELIMINAR
 
@@ -233,8 +380,7 @@ def productos_view(request):
         "productos": productos,
         "form": form,
         "categorias": Categoria.objects.order_by("nombre"),
-        "unidades": Unidad.objects.order_by("nombre"),  # <- para selects
-        # filtros actuales si aplican
+        "unidades": Unidad.objects.order_by("nombre"), 
         "f_q": q, "f_categoria": categoria, "f_activo": activo, "f_stock": stock,
     }
     return render(request, "core/productos/productos.html", contexto)
@@ -270,20 +416,23 @@ def producto_delete_view(request, pk):
 
 @login_required
 def clientes_view(request):
-    q = (request.GET.get("q") or "").strip()
+    q        = (request.GET.get("q") or "").strip()
     f_activo = request.GET.get("activo") or ""
     f_region = request.GET.get("region") or ""
     f_comuna = request.GET.get("comuna") or ""
 
-    clientes = (Cliente.objects
-                .all()
-                .prefetch_related(
-                    "sucursales",
-                    "sucursales__region",
-                    "sucursales__comuna"
-                )
-                .annotate(suc_count=Count("sucursales"))
-                .order_by("nombre"))
+    clientes = (
+        Cliente.objects
+        .all()
+        .prefetch_related(
+            "sucursales",
+            "sucursales__region",
+            "sucursales__comuna",
+            "sucursales__tipos_reposicion",   # <-- importante para chips en el listado
+        )
+        .annotate(suc_count=Count("sucursales"))
+        .order_by("nombre")
+    )
 
     if q:
         clientes = clientes.filter(nombre__icontains=q)
@@ -291,19 +440,21 @@ def clientes_view(request):
     if f_activo in ("0", "1"):
         clientes = clientes.filter(activo=(f_activo == "1"))
 
-    # Filtros por geografía a través de sucursales
+    # Filtros geográficos a través de sucursales
     if f_region:
         clientes = clientes.filter(sucursales__region_id=f_region)
     if f_comuna:
         clientes = clientes.filter(sucursales__comuna_id=f_comuna)
 
-    # Distinct porque filtramos por sucursales
     clientes = clientes.distinct()
 
     context = {
         "clientes": clientes,
-        "regiones": Region.objects.all(),
-        "comunas": Comuna.objects.select_related("region").all(),
+        "regiones": Region.objects.all().order_by("nombre"),
+        "comunas": Comuna.objects.select_related("region").all().order_by("nombre"),
+        "tipos_reposicion": TipoReposicion.objects.all().order_by("nombre"),
+        "sucursal_form": SucursalForm(),  # <-- opcional si prefieres renderizar desde el form
+
         # persistencia de filtros
         "f_q": q,
         "f_activo": f_activo,
@@ -366,21 +517,33 @@ def cliente_eliminar(request, pk):
 @require_POST
 @transaction.atomic
 def sucursal_crear(request):
-
     post = request.POST.copy()
-    # Mapear cliente_id -> cliente (pk)
+
+    # Mapear cliente_id -> cliente (FK esperada por el ModelForm)
     if post.get("cliente_id"):
         post["cliente"] = post["cliente_id"]
 
+    # OJO: ahora el form debe incluir 'codigo' y 'tipos_reposicion'
     form = SucursalForm(post)
+
     if form.is_valid():
         try:
-            form.save()
+            # Guardar FK y campos simples primero
+            obj = form.save(commit=False)  
+            obj.save()                    
+            form.save_m2m()                
             messages.success(request, "Sucursal creada correctamente.")
+        except ValidationError as ve:
+            # Errores de clean(): región/comuna o normalización de código, etc.
+            for field, errs in ve.message_dict.items():
+                for err in errs:
+                    messages.error(request, f"[{field}] {err}")
         except IntegrityError:
-            messages.error(request, "No se pudo crear la sucursal (clave duplicada o restricción).")
+            # Clave duplicada (por ejemplo, 'codigo' ya existente)
+            messages.error(request, "No se pudo crear la sucursal (código duplicado u otra restricción).")
         return redirect(_next_or_clientes(request))
 
+    # Errores de formulario (incluye 'codigo' requerido y selección de tipos)
     for field, errs in form.errors.items():
         for err in errs:
             messages.error(request, f"[{field}] {err}")
@@ -388,22 +551,85 @@ def sucursal_crear(request):
 
 
 @login_required
+def sucursales_admin(request):
+    f_cliente = request.GET.get("cliente") or ""
+    f_q = (request.GET.get("q") or "").strip()
+    f_codigo = (request.GET.get("codigo") or "").strip()
+    f_o = request.GET.get("o") or "orden"
+
+    sucursales = (Sucursal.objects
+                  .select_related("region", "comuna", "cliente")
+                  .prefetch_related("tipos_reposicion"))
+
+    if f_cliente:
+        sucursales = sucursales.filter(cliente_id=f_cliente)
+
+    if f_q:
+        sucursales = sucursales.filter(
+            Q(nombre__icontains=f_q) |
+            Q(direccion__icontains=f_q) |
+            Q(codigo__icontains=f_q)    
+        )
+
+    if f_codigo:                         
+        sucursales = sucursales.filter(codigo__icontains=f_codigo)
+
+    if f_o == "nombre":
+        sucursales = sucursales.order_by("nombre")
+    elif f_o == "nombre_desc":
+        sucursales = sucursales.order_by("-nombre")
+    elif f_o == "region":
+        sucursales = sucursales.order_by("region__nombre", "comuna__nombre", "nombre")
+    elif f_o == "comuna":
+        sucursales = sucursales.order_by("comuna__nombre", "nombre")
+    elif f_o == "activo":
+        sucursales = sucursales.order_by("-activo", "nombre")
+    elif f_o == "recientes":
+        sucursales = sucursales.order_by("-actualizado_en")
+    else:
+        sucursales = sucursales.order_by("orden", "nombre")
+
+    tipos_qs = TipoReposicion.objects.only("id", "nombre").order_by("nombre")
+
+    context = {
+        "sucursales": sucursales,
+        "clientes": Cliente.objects.order_by("nombre"),
+        "regiones": Region.objects.order_by("nombre"),
+        "comunas": Comuna.objects.select_related("region").order_by("nombre"),
+        "tipos_reposicion": tipos_qs,
+        "tipos_reposicion_count": tipos_qs.count(),
+        "sucursal_form": SucursalForm(),
+        "f_cliente": f_cliente,
+        "f_q": f_q,
+        "f_codigo": f_codigo,            # <— importante para mantener el valor en el input
+        "f_o": f_o,
+    }
+    return render(request, "core/sucursales/sucursales_admin.html", context)
+
+@login_required
 @require_POST
 @transaction.atomic
 def sucursal_editar(request, pk):
     obj = get_object_or_404(Sucursal, pk=pk)
     post = request.POST.copy()
-    # Si por UX siempre mandas cliente_id, lo mapeamos a cliente también
+
     if post.get("cliente_id"):
         post["cliente"] = post["cliente_id"]
 
     form = SucursalForm(post, instance=obj)
+
     if form.is_valid():
         try:
-            form.save()
+            obj = form.save(commit=False)
+            obj.save()   
+            form.save_m2m()     
             messages.success(request, "Sucursal actualizada correctamente.")
+        except ValidationError as ve:
+            for field, errs in ve.message_dict.items():
+                for err in errs:
+                    messages.error(request, f"[{field}] {err}")
         except IntegrityError:
-            messages.error(request, "No se pudo actualizar la sucursal (restricción de integridad).")
+            messages.error(request, "No se pudo actualizar la sucursal (código duplicado u otra restricción).")
         return redirect(_next_or_clientes(request))
 
     for field, errs in form.errors.items():
@@ -555,20 +781,16 @@ def pagos_view(request):
     anio, mes, periodo = _parse_periodo(request)
 
     # Filtros
-    f_q = (request.GET.get('q') or '').strip()    
-    f_tipo = (request.GET.get('tipo') or '').strip()    
-    f_activo = (request.GET.get('activo') or '').strip()  
-
-    # Comisión fija (para internos)
-    comision_cfg, comision_monto = _get_comision_fija()
-    form_comision = UpdateComisionFijaForm.for_reponedor()
+    f_q = (request.GET.get('q') or '').strip()
+    f_tipo = (request.GET.get('tipo') or '').strip()
+    f_activo = (request.GET.get('activo') or '').strip()
 
     # Base: solo reponedores
     reponedores = Usuario.objects.select_related('rol').filter(
         rol__nombre__iexact='Reponedor'
     )
 
-    # Activo: por defecto mostrar activos si no viene filtro
+    # Activo
     if f_activo == '1':
         reponedores = reponedores.filter(activo=True)
     elif f_activo == '0':
@@ -590,23 +812,58 @@ def pagos_view(request):
 
     reponedores = reponedores.order_by('nombre', 'apellido')
 
+    # ---- Cálculo: pagos por reposiciones (prorrateo mensual) ----
+    # Rango del mes elegido
+    from datetime import date as _date
+    from calendar import monthrange as _mr
+    first_day = _date(anio, mes, 1)
+    last_day = _date(anio, mes, _mr(anio, mes)[1])
+
+    # Conteo de reposiciones en el mes por (reponedor, sucursal)
+    counts = (
+        Reposicion.objects
+        .filter(fecha__range=(first_day, last_day), reponedor__in=reponedores)
+        .values('reponedor_id', 'sucursal_id')
+        .annotate(n=Count('id'))
+    )
+    # Dict: (rep_id, suc_id) -> n capped (0..4)
+    count_map = {(row['reponedor_id'], row['sucursal_id']): min(int(row['n'] or 0), 4)
+                 for row in counts}
+
+    # Traemos asignaciones activas de los reponedores filtrados
+    asg_qs = (
+        AsignacionSucursal.objects
+        .select_related('usuario', 'sucursal', 'sucursal__cliente')
+        .filter(usuario__in=reponedores, activo=True, sucursal__activo=True)
+        .order_by('usuario__nombre', 'sucursal__cliente__nombre', 'sucursal__nombre')
+    )
+
+    # Sumatorio por usuario
+    repos_total_map = {}  # usuario_id -> total CLP (int)
+    for asg in asg_qs:
+        key = (asg.usuario_id, asg.sucursal_id)
+        n = count_map.get(key, 0)  # 0..4
+        valor = int(asg.valor_mensual or 0)
+        pago = (valor * n) // 4
+        repos_total_map[asg.usuario_id] = repos_total_map.get(asg.usuario_id, 0) + pago
+
     # Bonos del período
     bonos_qs = BonoReponedor.objects.filter(anio=anio, mes=mes, usuario__in=reponedores)
     bonos_map = {
-        row['usuario']: row['total'] or 0
+        row['usuario']: int(row['total'] or 0)
         for row in bonos_qs.values('usuario').annotate(total=Sum('monto'))
     }
 
-    # Armar filas
+    # Construir filas
     filas = []
     for u in reponedores:
-        bonos = bonos_map.get(u.id, 0) or 0
-        comision_aplica = comision_monto if u.tipo_vinculo == 'interno' else 0
-        total = (comision_aplica or 0) + (bonos or 0)
+        repos_total = repos_total_map.get(u.id, 0)
+        bonos = bonos_map.get(u.id, 0)
+        total = (repos_total or 0) + (bonos or 0)
         filas.append({
             'usuario': u,
+            'reposiciones_total': repos_total,
             'bonos': bonos,
-            'comision': comision_aplica,
             'total': total,
         })
 
@@ -621,9 +878,6 @@ def pagos_view(request):
         'dias_mes': monthrange(anio, mes)[1],
 
         'filas': filas,
-        'form_comision': form_comision,
-        'comision_cfg': comision_cfg,
-        'comision_monto': comision_monto,
         'form_bono': form_bono,
 
         # filtros ui
@@ -674,17 +928,33 @@ def bono_create(request):
         return redirect('pagos')
 
     form = BonoReponedorForm(request.POST)
-    # Limitar a reponedores activos
+
+    # Limitar usuario a reponedores activos (como ya tenías)
     form.fields['usuario'].queryset = Usuario.objects.filter(
         rol__nombre__iexact='Reponedor',
         activo=True
     )
 
+    usuario_id = request.POST.get("usuario")
+    if usuario_id and usuario_id.isdigit():
+        asignadas_qs = (
+            Sucursal.objects.filter(
+                activo=True,
+                asignaciones__activo=True,
+                asignaciones__usuario_id=int(usuario_id),
+            )
+            .select_related('cliente')
+            .order_by('cliente__nombre', 'nombre')
+            .distinct()
+        )
+        form.fields['sucursal'].queryset = asignadas_qs
+    else:
+        form.fields['sucursal'].queryset = Sucursal.objects.none()
+
     if form.is_valid():
         bono = form.save()
         messages.success(request, f"Bono agregado a {bono.usuario.nombre_completo} por ${bono.monto}.")
         periodo = form.cleaned_data.get('periodo', '')
-        # Preservar periodo al volver
         url = reverse('pagos')
         if periodo:
             url = f"{url}?periodo={periodo}"
@@ -705,52 +975,86 @@ def bono_delete(request, pk):
 
 def pagos_historial(request, usuario_id):
     u = get_object_or_404(Usuario, pk=usuario_id, rol__nombre__iexact='Reponedor')
-
     q = (request.GET.get('q') or '').strip()
 
-    bonos = (BonoReponedor.objects
-             .select_related('sucursal', 'sucursal__cliente')
-             .filter(usuario=u))
+    # ---- Base sin filtros para AGREGADOS ----
+    bonos_all_qs = (BonoReponedor.objects
+                    .select_related('sucursal', 'sucursal__cliente')
+                    .filter(usuario=u))
 
+    # ---- Detalle de bonos (filtrado por q, SOLO para la tabla de abajo) ----
+    bonos = bonos_all_qs
     if q:
         bonos = bonos.filter(
             Q(sucursal__nombre__icontains=q) |
             Q(sucursal__cliente__nombre__icontains=q)
         )
-
     bonos = bonos.order_by('-anio', '-mes', '-creado_en')
 
-    agrupado = (bonos.values('anio', 'mes')
-                .annotate(bonos_total=Sum('monto'))
-                .order_by('-anio', '-mes'))
+    # ---- Bonos agrupados por mes (SIN usar q) ----
+    bonos_por_mes = {
+        (row['anio'], row['mes']): (row['total'] or 0)
+        for row in (bonos_all_qs.values('anio', 'mes')
+                               .annotate(total=Sum('monto')))
+    }
 
-    _, comision_monto = _get_comision_fija()
-    es_interno = (u.tipo_vinculo == 'interno')
+    # ---- Reposiciones del usuario, contadas por (año, mes, sucursal) ----
+    from django.db.models.functions import ExtractYear, ExtractMonth
+    rep_counts = (
+        Reposicion.objects
+        .filter(reponedor=u)
+        .annotate(anio=ExtractYear('fecha'), mes=ExtractMonth('fecha'))
+        .values('anio', 'mes', 'sucursal_id')
+        .annotate(n=Count('id'))
+    )
+
+    from collections import defaultdict
+    n_por_mes = defaultdict(dict)
+    for row in rep_counts:
+        key = (int(row['anio']), int(row['mes']))
+        n_por_mes[key][row['sucursal_id']] = min(int(row['n'] or 0), 4)
+
+    asg_qs = (AsignacionSucursal.objects
+              .select_related('sucursal', 'sucursal__cliente')
+              .filter(usuario=u, activo=True, sucursal__activo=True))
+
+    repos_por_mes = defaultdict(int)
+    for (anio, mes), suc_map in n_por_mes.items():
+        total_mes = 0
+        for asg in asg_qs:
+            n = suc_map.get(asg.sucursal_id, 0)
+            if n:
+                total_mes += (int(asg.valor_mensual or 0) * n) // 4
+        repos_por_mes[(anio, mes)] = total_mes
+
+    meses_keys = set(bonos_por_mes.keys()) | set(repos_por_mes.keys())
+    meses_ordenados = sorted(meses_keys, key=lambda t: (t[0], t[1]), reverse=True)
 
     resumen = []
-    for row in agrupado:
-        bonos_total = row['bonos_total'] or 0
-        comision = comision_monto if es_interno else 0
+    for (anio, mes) in meses_ordenados:
+        r_total = int(repos_por_mes.get((anio, mes), 0) or 0)
+        b_total = int(bonos_por_mes.get((anio, mes), 0) or 0)  # ← ahora suma TODOS los bonos del mes
         resumen.append({
-            'anio': row['anio'],
-            'mes': row['mes'],
-            'bonos': bonos_total,
-            'comision': comision,
-            'total': (bonos_total or 0) + (comision or 0),
+            'anio': anio,
+            'mes':  mes,
+            'reposiciones': r_total,
+            'bonos': b_total,
+            'total': r_total + b_total,
         })
 
-    # Para el modal de edición
+    # Para el modal de edición, etc. — sin cambios…
     clientes = Cliente.objects.order_by('nombre')
     sucursales = Sucursal.objects.select_related('cliente').order_by('cliente__nombre', 'nombre')
 
     return render(request, "core/pagos/historial.html", {
         'usuario': u,
-        'bonos': bonos,        # detalle
-        'resumen': resumen,    # totales por mes
+        'bonos': bonos,         # detalle (puede estar filtrado por q)
+        'resumen': resumen,     # agregados correctos por mes
         'f_q': q,
         'clientes': clientes,
         'sucursales': sucursales,
     })
+
 
 
 def bono_update(request, pk):
@@ -790,8 +1094,25 @@ def bono_update(request, pk):
     if q: url += f'?q={q}'
     return redirect(url)
 
+@require_GET
+def sucursales_por_reponedor(request):
+    uid = (request.GET.get("usuario_id") or "").strip()
+    qs = Sucursal.objects.none()
+    if uid.isdigit():
+        qs = (
+            Sucursal.objects
+            .filter(
+                activo=True,
+                asignaciones__activo=True,
+                asignaciones__usuario_id=int(uid),
+            )
+            .select_related("cliente")
+            .order_by("cliente__nombre", "nombre")
+            .distinct()
+        )
+    data = [{"id": s.id, "label": f"{s.cliente.nombre} — {s.nombre}"} for s in qs]
+    return JsonResponse({"sucursales": data})
 # ------------- REPOSICIÓN -------------
-
 
 MAX_LINEAS = 10
 
@@ -805,23 +1126,44 @@ def reposicion_view(request):
     rol_label = (perfil.rol.nombre if perfil and perfil.rol else "").strip() or "—"
     es_operador = rol_label.lower() == "operador"
 
-    # ---------- Datos para selects ----------
-    clientes = list(
-        Cliente.objects.filter(activo=True)
-        .order_by("nombre")
-        .values("id", "nombre")
-    )
+    # ---------- Clientes y Sucursales según rol ----------
+    if rol_label.lower() == "reponedor":
+        sucursales_qs = Sucursal.objects.filter(
+            activo=True,
+            asignaciones__usuario=perfil,
+            asignaciones__activo=True
+        )
+        cliente_unico_q = (
+            sucursales_qs
+            .values("cliente_id", "cliente__nombre")
+            .distinct()
+            .first()
+        )
+        if cliente_unico_q:
+            clientes = [{
+                "id": cliente_unico_q["cliente_id"],
+                "nombre": cliente_unico_q["cliente__nombre"],
+            }]
+        else:
+            clientes = []
+        cliente_unico = cliente_unico_q
+    else:
+        sucursales_qs = Sucursal.objects.filter(activo=True)
+        clientes = list(
+            Cliente.objects.filter(activo=True)
+            .order_by("nombre")
+            .values("id", "nombre")
+        )
+        cliente_unico = None
 
     sucursales = list(
-        Sucursal.objects.filter(activo=True)
+        sucursales_qs
         .order_by("cliente__nombre", "nombre")
         .values("id", "nombre", "direccion", "cliente_id")
     )
 
     unidades = list(
-        Unidad.objects.all()
-        .order_by("nombre")
-        .values("id", "nombre", "cantidad")
+        Unidad.objects.all().order_by("nombre").values("id", "nombre", "cantidad")
     )
 
     productos = list(
@@ -855,12 +1197,11 @@ def reposicion_view(request):
     # ---------- POST ----------
     if request.method == "POST":
         reponedor_id = request.POST.get("reponedor_id")
-        cliente_id   = request.POST.get("cliente_id")
         sucursal_id  = request.POST.get("sucursal_id")
         fecha_str    = request.POST.get("fecha")
         comentario   = (request.POST.get("comentario") or "").strip()
 
-        # === GEO === (opcionales)
+        # GEO (opcionales)
         lat_str = request.POST.get("latitud") or ""
         lng_str = request.POST.get("longitud") or ""
         try:
@@ -871,7 +1212,6 @@ def reposicion_view(request):
             lng_val = float(lng_str) if lng_str else None
         except Exception:
             lng_val = None
-        # === /GEO ===
 
         # líneas (arrays)
         prod_ids   = request.POST.getlist("producto_id[]") or request.POST.getlist("producto_id")
@@ -886,7 +1226,7 @@ def reposicion_view(request):
             messages.error(request, "Faltan campos obligatorios (reponedor, fecha, sucursal).")
             return redirect("reposicion")
 
-        # Validar reponedor elegido por operador
+        # Validación reponedor elegido por operador
         if es_operador:
             rep_ok = Usuario.objects.filter(
                 id=reponedor_id,
@@ -898,20 +1238,91 @@ def reposicion_view(request):
                 messages.error(request, "El reponedor seleccionado no es válido.")
                 return redirect("reposicion")
 
-        # Fecha
+        # Fecha válida
         try:
             fecha_obj = datetime.fromisoformat(fecha_str).date()
         except Exception:
             messages.error(request, "La fecha enviada no es válida.")
             return redirect("reposicion")
 
-        # Sucursal
+        # Sucursal válida
         suc = get_object_or_404(Sucursal, pk=sucursal_id, activo=True)
-        if cliente_id and int(cliente_id) != suc.cliente_id:
+
+        # Reponedor: sucursal debe estar asignada
+        if not es_operador:
+            asign_ok = AsignacionSucursal.objects.filter(
+                usuario_id=perfil.id,
+                sucursal_id=sucursal_id,
+                activo=True
+            ).exists()
+            if not asign_ok:
+                messages.error(request, "No tienes asignada esta sucursal.")
+                return redirect("reposicion")
+
+        # (Operador) coherencia cliente-sucursal si viene el cliente
+        cliente_id = request.POST.get("cliente_id")
+        if es_operador and cliente_id and int(cliente_id) != suc.cliente_id:
             messages.error(request, "La sucursal no corresponde al cliente seleccionado.")
             return redirect("reposicion")
 
-        # Parsear líneas
+        # ======== LÓGICA “MES LIBRE” ========
+
+        # 1) Tope mensual duro: 4 por reponedor+sucursal+mes
+        from calendar import monthrange as _mr
+        first_day = date(fecha_obj.year, fecha_obj.month, 1)
+        last_day  = date(fecha_obj.year, fecha_obj.month, _mr(fecha_obj.year, fecha_obj.month)[1])
+
+        visitas_mes = (Reposicion.objects
+                       .filter(reponedor_id=reponedor_id,
+                               sucursal_id=sucursal_id,
+                               fecha__range=(first_day, last_day))
+                       .count())
+        if visitas_mes >= 4:
+            messages.error(
+                request,
+                "Límite mensual alcanzado: ya registraste 4 reposiciones en esta sucursal este mes."
+            )
+            return redirect("reposicion")
+
+        # 2) Advertencia con segunda confirmación si hay < 7 días entre reposiciones
+        prev_rep = (Reposicion.objects
+                    .filter(reponedor_id=reponedor_id,
+                            sucursal_id=sucursal_id,
+                            fecha__lte=fecha_obj)
+                    .order_by('-fecha', '-id')
+                    .first())
+        next_rep = (Reposicion.objects
+                    .filter(reponedor_id=reponedor_id,
+                            sucursal_id=sucursal_id,
+                            fecha__gte=fecha_obj)
+                    .order_by('fecha', 'id')
+                    .first())
+
+        warn_days = None
+        if prev_rep:
+            d = (fecha_obj - prev_rep.fecha).days
+            if 0 <= d < 7: warn_days = d
+        if warn_days is None and next_rep:
+            d = (next_rep.fecha - fecha_obj).days
+            if 0 <= d < 7: warn_days = d
+
+        if warn_days is not None and request.POST.get("confirmar_intervalo") != "1":
+            if warn_days == 0:
+                txt = "Hoy ya registraste una reposición en esta sucursal."
+            elif warn_days == 1:
+                txt = "Hace 1 día registraste una reposición en esta sucursal."
+            else:
+                txt = f"Hace {warn_days} días registraste una reposición en esta sucursal."
+            messages.warning(
+                request,
+                f"{txt} Confirma para continuar (segunda confirmación)."
+            )
+            # No guardamos aún: requerimos segunda confirmación explícita
+            return redirect("reposicion")
+
+        # ======== /LÓGICA “MES LIBRE” ========
+
+        # Validar líneas
         lineas = []
         total_lineas_enviadas = max(len(prod_ids), len(cantidades), len(unidad_ids))
         for i in range(total_lineas_enviadas):
@@ -919,16 +1330,13 @@ def reposicion_view(request):
             qty = (cantidades[i] if i < len(cantidades) else "").strip()
             uid = (unidad_ids[i] if i < len(unidad_ids) else "").strip()
 
-            # Salta filas vacías
             if not pid and not qty and not uid:
                 continue
 
-            # Producto requerido por fila
             if not pid:
                 messages.error(request, f"Línea {i+1}: debes seleccionar un producto.")
                 return redirect("reposicion")
 
-            # Cantidad requerida (>= 0)
             try:
                 qty_int = int(qty)
                 if qty_int < 0:
@@ -937,13 +1345,11 @@ def reposicion_view(request):
                 messages.error(request, f"Línea {i+1}: la cantidad debe ser un entero ≥ 0.")
                 return redirect("reposicion")
 
-            # Producto activo
             prod = Producto.objects.filter(id=pid, activo=True).select_related("unidad").first()
             if not prod:
                 messages.error(request, f"Línea {i+1}: producto inválido o inactivo.")
                 return redirect("reposicion")
 
-            # Unidad (opcional pero si viene debe existir)
             unidad_obj = None
             if uid:
                 unidad_obj = Unidad.objects.filter(id=uid).first()
@@ -961,27 +1367,40 @@ def reposicion_view(request):
             messages.error(request, f"Máximo {MAX_LINEAS} productos por reposición.")
             return redirect("reposicion")
 
+        # === Archivos: FOTO OBLIGATORIA ===
         files = request.FILES.getlist("archivos")
+        if not files:
+            messages.error(request, "Debes adjuntar al menos una foto.")
+            return redirect("reposicion")
+
+        tiene_imagen = False
+        for f in files:
+            ctype = (getattr(f, "content_type", "") or "").lower()
+            if ctype.startswith("image/"):
+                tiene_imagen = True
+                break
+        if not tiene_imagen:
+            messages.error(request, "Debes adjuntar al menos una FOTO (imagen).")
+            return redirect("reposicion")
+        # === /Archivos ===
 
         try:
             with transaction.atomic():
-                # === GEO === armamos kwargs condicionales
                 geo_kwargs = {}
                 if lat_val is not None:
                     geo_kwargs["latitud"] = lat_val
                 if lng_val is not None:
                     geo_kwargs["longitud"] = lng_val
-                # === /GEO ===
 
                 repo = Reposicion.objects.create(
                     fecha=fecha_obj,
                     observacion=comentario,
                     sucursal=suc,
                     reponedor_id=reponedor_id,
-                    **geo_kwargs,  # guarda geo si vino
+                    **geo_kwargs,
                 )
 
-                # Adjuntos (si usas ReposicionArchivo)
+                # Guardar archivos (marca tipo por content_type)
                 for f in files:
                     ctype = (getattr(f, "content_type", "") or "").lower()
                     if ctype.startswith("image/"):
@@ -1031,13 +1450,12 @@ def reposicion_view(request):
     reposiciones = []
     for r in repos_qs:
         adj = [{"url": a.archivo.url, "nombre": a.nombre or a.archivo.name} for a in getattr(r, "archivos", []).all()]
-        lineas = []
+        lineas_res = []
         for ln in r.lineas.all():
-            # Texto: "10 Cajas x 50 — Producto X"
             u_nom = getattr(ln.unidad, "nombre", "") or getattr(ln.producto.unidad, "nombre", "")
             u_qty = getattr(ln.unidad, "cantidad", None) or getattr(ln.producto.unidad, "cantidad", None)
             unidad_txt = f' {u_nom}' + (f' x {u_qty}' if u_qty else '') if u_nom else ''
-            lineas.append(f'{ln.cantidad}{unidad_txt} — {ln.producto.nombre}')
+            lineas_res.append(f'{ln.cantidad}{unidad_txt} — {ln.producto.nombre}')
         reposiciones.append({
             "fecha": r.fecha,
             "sucursal_nombre": r.sucursal.nombre,
@@ -1045,21 +1463,28 @@ def reposicion_view(request):
             "comentario": r.observacion,
             "estado": "pendiente",
             "archivos": adj,
-            "lineas_resumen": lineas,
+            "lineas_resumen": lineas_res,
             "ver_url": "#",
             "borrar_url": "#",
             "puede_borrar": es_operador or (perfil and perfil.id == r.reponedor_id),
-            # === GEO === expón lat/lng para usar en el front (modal o link)
             "latitud": getattr(r, "latitud", None),
             "longitud": getattr(r, "longitud", None),
-            # === /GEO ===
         })
+    
+    ultimas_qs = (Reposicion.objects
+              .filter(reponedor_id=filtro_reponedor_id)
+              .values('sucursal_id')
+              .annotate(ultima=Max('fecha')))
+
+    ultimas_rep_suc = {row['sucursal_id']: row['ultima'].isoformat()
+                   for row in ultimas_qs if row['ultima']}
 
     ctx = {
         "rol_label": rol_label,
         "es_operador": es_operador,
         "reponedores": reponedores,
         "usuario_actual": perfil,
+        "cliente_unico": cliente_unico,
         "clientes": clientes,
         "sucursales": sucursales,
         "unidades": unidades,
@@ -1067,7 +1492,6 @@ def reposicion_view(request):
         "reposiciones": reposiciones,
         "hoy": date.today().isoformat(),
         "max_lineas": MAX_LINEAS,
+        "ultimas_rep_suc": ultimas_rep_suc,
     }
     return render(request, "core/reposicion/reposicion.html", ctx)
-
-

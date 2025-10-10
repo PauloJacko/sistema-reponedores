@@ -3,9 +3,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.db.models import Q
-from .models import Usuario, Rol, Producto, Categoria, Unidad, Cliente, Sucursal, Comuna
+from .models import Usuario, Rol, Producto, Categoria, Unidad, Cliente, Sucursal, Comuna, TipoReposicion, AsignacionSucursal
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
+from django.forms import ModelForm, inlineformset_factory
+from django import forms
 
 User = get_user_model()
 
@@ -26,7 +28,6 @@ class EmailLoginForm(forms.Form):
 AuthUser = get_user_model()
 
 class UsuarioCreateForm(forms.ModelForm):
-    # Campos de contraseña NO del modelo Usuario, solo para crear auth.User si es interno
     password1 = forms.CharField(
         label="Contraseña",
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
@@ -70,52 +71,58 @@ class UsuarioCreateForm(forms.ModelForm):
         return cleaned
 
     def save(self, commit=True):
-        """
-        Crea/actualiza el perfil Usuario y, si es INTERNO, asegura un auth.User con ese correo.
-        Si es EXTERNO, NO crea auth.User (o lo desactiva si existiera).
-        """
-        usuario = super().save(commit=False)
-        correo = (self.cleaned_data.get("correo") or "").strip()
-        tipo = (self.cleaned_data.get("tipo_vinculo") or "").strip().lower()
-        activo = bool(self.cleaned_data.get("activo"))
+            """
+            Crea/actualiza el perfil Usuario y, si es INTERNO, asegura un auth.User con ese correo,
+            y **lo enlaza** en usuario.auth_user. Si es EXTERNO, desactiva/unlink si existiera.
+            """
+            usuario = super().save(commit=False)
+            correo = (self.cleaned_data.get("correo") or "").strip()
+            tipo   = (self.cleaned_data.get("tipo_vinculo") or "").strip().lower()
+            activo = bool(self.cleaned_data.get("activo"))
 
-        if commit:
-            usuario.save()
+            if commit:
+                usuario.save()
 
-        # Sincronización con auth.User
-        try:
-            auth_user = AuthUser.objects.filter(email__iexact=correo).first()
-            if tipo == "interno":
-                # Debe existir y estar activo con contraseña
-                if not auth_user:
-                    # username puede ser el email, o genera uno
-                    auth_user = AuthUser.objects.create(
-                        username=correo,
-                        email=correo,
-                        is_active=activo,
-                    )
-                # Setear/actualizar password
-                password = self.cleaned_data.get("password1")
-                if password:
-                    auth_user.set_password(password)
-                auth_user.is_active = activo
-                auth_user.save()
-            else:
-                # Externo: no debe poder entrar (opciones)
-                # a) No crear auth_user si no existe
-                # b) Si existía, lo desactivamos por seguridad
-                if auth_user:
-                    auth_user.is_active = False
+            AuthUser = get_user_model()
+            try:
+                auth_user = AuthUser.objects.filter(email__iexact=correo).first()
+
+                if tipo == "interno":
+                    if not auth_user:
+                        auth_user = AuthUser.objects.create(
+                            username=correo,
+                            email=correo,
+                            is_active=activo,
+                        )
+                    # Setear/actualizar password
+                    password = self.cleaned_data.get("password1")
+                    if password:
+                        auth_user.set_password(password)
+                    auth_user.is_active = activo
                     auth_user.save()
-        except Exception:
-            # Evitar romper el flujo por errores de sync; puedes loguearlo
-            pass
 
-        return usuario
+                    if usuario.auth_user_id != auth_user.pk:
+                        usuario.auth_user = auth_user
+                        usuario.save(update_fields=["auth_user"])
+
+                else:
+                    # EXTERNO: no debe poder entrar
+                    if auth_user:
+                        auth_user.is_active = False
+                        auth_user.save()
+
+                    if usuario.auth_user_id is not None:
+                        usuario.auth_user = None
+                        usuario.save(update_fields=["auth_user"])
+
+            except Exception:
+                # evita romper el flujo por errores de sync; loguéalo si quieres
+                pass
+
+            return usuario
 
 
 class UsuarioUpdateForm(forms.ModelForm):
-    # Cambio de contraseña opcional
     password1 = forms.CharField(
         label="Nueva contraseña",
         widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
@@ -149,54 +156,80 @@ class UsuarioUpdateForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        p1 = cleaned.get("password1")
-        p2 = cleaned.get("password2")
-        correo = cleaned.get("correo")
+        p1 = (cleaned.get("password1") or "").strip()
+        p2 = (cleaned.get("password2") or "").strip()
+        correo = (cleaned.get("correo") or "").strip()
+        tipo = (cleaned.get("tipo_vinculo") or "").strip().lower()
 
+        # Password opcional
         if p1 or p2:
             if p1 != p2:
                 self.add_error("password2", "Las contraseñas no coinciden.")
             else:
-                validate_password(p1)
+                try:
+                    validate_password(p1)
+                except ValidationError as e:
+                    self.add_error("password1", "; ".join(e.messages))
 
-        # si cambia el correo, validar colisión con auth user de otro perfil
-        if self.instance and correo:
-            qs = User.objects.filter(username=correo)
-            if self.instance.auth_user:
-                qs = qs.exclude(pk=self.instance.auth_user.pk)
-            if qs.exists():
-                self.add_error("correo", "Ya existe un usuario de autenticación con este correo (username).")
+        # INTERNOS: si existe un auth_user con ese correo y está enlazado a OTRO perfil, bloquear
+        if tipo == "interno" and correo:
+            AuthUser = get_user_model()
+            au = AuthUser.objects.filter(Q(username__iexact=correo) | Q(email__iexact=correo)).first()
+            if au:
+                # ¿Ese auth_user ya está usado por otro perfil?
+                conflict = Usuario.objects.filter(auth_user=au).exclude(pk=self.instance.pk).exists()
+                if conflict:
+                    self.add_error("correo", "Este correo ya está vinculado a otro perfil interno.")
+        # EXTERNOS: no bloqueamos; en save() se desenlaza y desactiva si corresponde.
 
         return cleaned
 
     @transaction.atomic
     def save(self, commit=True):
-        usuario = super().save(commit=False)
-        correo = self.cleaned_data.get("correo")
+        usuario: Usuario = super().save(commit=False)
+        correo  = (self.cleaned_data.get("correo") or "").strip()
+        tipo    = (self.cleaned_data.get("tipo_vinculo") or "").strip().lower()
+        activo  = bool(self.cleaned_data.get("activo"))
 
-        # Sincronizar auth_user
-        if usuario.auth_user:
+        AuthUser = get_user_model()
+
+        if tipo == "interno":
+            # Reusar enlazado o buscar por correo; crear si no existe
             user = usuario.auth_user
+            if not user and correo:
+                user = AuthUser.objects.filter(Q(username__iexact=correo) | Q(email__iexact=correo)).first()
+            if not user:
+                user = AuthUser(username=correo or None, email=correo or "")
+
+            # Seguridad: evitar robar un auth_user ya usado por OTRO perfil
+            if Usuario.objects.filter(auth_user=user).exclude(pk=usuario.pk).exists():
+                raise ValidationError("El usuario de autenticación ya está vinculado a otro perfil.")
+
+            # Sincronizar datos básicos
+            user.first_name = usuario.nombre
+            user.last_name  = usuario.apellido
+            if correo:
+                user.username = correo
+                user.email    = correo
+            user.is_active = activo
+
+            p1 = (self.cleaned_data.get("password1") or "").strip()
+            if p1:
+                user.set_password(p1)
+
+            user.save()
+
+            # Enlazar si no estaba
+            if usuario.auth_user_id != user.pk:
+                usuario.auth_user = user
+
         else:
-            # caso raro: no tenía auth_user -> se crea
-            user = User(username=correo, email=correo)
+            # EXTERNO: desenlazar y desactivar si tuviera auth_user
+            if usuario.auth_user_id:
+                usuario.auth_user.is_active = False
+                usuario.auth_user.save(update_fields=["is_active"])
+                usuario.auth_user = None
 
-        # Datos básicos
-        user.first_name = usuario.nombre
-        user.last_name = usuario.apellido
-        if correo:
-            user.username = correo
-            user.email = correo
-        user.is_active = usuario.activo
-
-        # Contraseña opcional
-        p1 = self.cleaned_data.get("password1")
-        if p1:
-            user.set_password(p1)
-
-        user.save()
-
-        usuario.auth_user = user
         if commit:
             usuario.save()
             self.save_m2m()
@@ -298,25 +331,70 @@ class SucursalForm(forms.ModelForm):
     class Meta:
         model = Sucursal
         fields = [
-            "cliente", "nombre", "direccion",
-            "region", "comuna",
-            "telefono", "email_contacto",
+            "cliente",
+            "codigo",
+            "nombre",
+            "direccion",
+            "region",
+            "comuna",
+            "telefono",
+            "email_contacto",
+            "tipos_reposicion",  
             "activo",
         ]
+        widgets = {
+            "codigo": forms.TextInput(attrs={
+                "placeholder": "Ej: SCL-ALTO_LAS_CONDES",
+                "autocomplete": "off",
+            }),
+            "nombre": forms.TextInput(attrs={"placeholder": "Nombre de la sucursal"}),
+            "direccion": forms.TextInput(attrs={"placeholder": "Dirección"}),
+            "telefono": forms.TextInput(attrs={"placeholder": "+56 9 1234 5678"}),
+            "email_contacto": forms.EmailInput(attrs={"placeholder": "contacto@ejemplo.cl"}),
+            "tipos_reposicion": forms.CheckboxSelectMultiple(),  # checklist
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["tipos_reposicion"].queryset = TipoReposicion.objects.all().order_by("nombre")
+        self.fields["tipos_reposicion"].help_text = "Selecciona uno o más tipos que aplican a la sucursal."
+
+    # --- Normalización + unicidad de 'codigo' ---
+    def clean_codigo(self):
+        codigo = (self.cleaned_data.get("codigo") or "").strip().upper()
+        if not codigo:
+            raise forms.ValidationError("Ingresa un código.")
+
+        qs = Sucursal.objects.filter(codigo=codigo)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("Ya existe una sucursal con este código.")
+
+        return codigo
 
     def clean(self):
         cleaned = super().clean()
-        nombre  = (cleaned.get("nombre") or "").strip()
-        region  = cleaned.get("region")
-        comuna  = cleaned.get("comuna")
+
+        nombre = (cleaned.get("nombre") or "").strip()
+        direccion = (cleaned.get("direccion") or "").strip()
+        region = cleaned.get("region")
+        comuna = cleaned.get("comuna")
 
         if not nombre:
             self.add_error("nombre", "Ingresa un nombre.")
-        if not (cleaned.get("direccion") or "").strip():
+        if not direccion:
             self.add_error("direccion", "Ingresa una dirección.")
 
+        # Región vs Comuna coherentes
         if region and comuna and comuna.region_id != region.id:
             self.add_error("comuna", "La comuna seleccionada no pertenece a la región elegida.")
+
+        # Si quisieras obligar al menos un tipo de reposición, descomenta:
+        # tipos = cleaned.get("tipos_reposicion")
+        # if not tipos or tipos.count() == 0:
+        #     self.add_error("tipos_reposicion", "Selecciona al menos un tipo de reposición.")
 
         return cleaned
 
@@ -347,3 +425,37 @@ class UnidadForm(forms.ModelForm):
                 "min": 1
             }),
         }
+
+
+class AsignacionSucursalForm(ModelForm):
+    sucursal = forms.ModelChoiceField(
+        queryset=Sucursal.objects.all().order_by('codigo', 'nombre'),
+        widget=forms.Select(attrs={
+            "class": "form-select form-select-sm js-sucursal-picker",
+            "placeholder": "Buscar por código o nombre..."
+        })
+    )
+
+    class Meta:
+        model = AsignacionSucursal
+        fields = ["sucursal", "valor_mensual", "activo"]
+        widgets = {
+            "valor_mensual": forms.NumberInput(attrs={
+                "class": "form-control form-control-sm",
+                "min": "0",
+                "inputmode": "numeric"
+            }),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['sucursal'].label_from_instance = lambda obj: f"{obj.codigo} — {obj.nombre}"
+
+
+AsignacionSucursalFormSet = inlineformset_factory(
+    parent_model=Usuario,
+    model=AsignacionSucursal,
+    form=AsignacionSucursalForm,
+    extra=0,          
+    can_delete=True,
+)

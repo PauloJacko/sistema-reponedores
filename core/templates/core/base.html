@@ -56,78 +56,107 @@
           </div>
         </div>
 
-        <!-- Navegación -->
-        <nav class="nav flex-column mb-auto px-1">
-          <a href="{% url 'usuarios' %}"
-            class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
-                    {% if request.resolver_match.url_name == 'usuarios' %}
-                      bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
-                    {% endif %}"
-            {% if request.resolver_match.url_name == 'usuarios' %}aria-current="page"{% endif %}>
-            <i class="ri-group-2-line fs-5 {% if request.resolver_match.url_name == 'usuarios' %}text-info{% endif %}"></i>
-            <span class="menu-text">Usuarios</span>
-          </a>
-            <a href="{% url 'productos' %}"
-              class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
-                      {% if request.resolver_match.url_name == 'productos' %}
-                        bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
-                      {% endif %}"
-              {% if request.resolver_match.url_name == 'productos' %}aria-current="page"{% endif %}>
-              <i class="ri-function-line fs-5 {% if request.resolver_match.url_name == 'productos' %}text-info{% endif %}"></i>
-              <span class="menu-text">Productos</span>
-            </a>
-              <a href="{% url 'clientes' %}"
-                class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
-                      {% if request.resolver_match.url_name == 'clientes' %}
-                        bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
-                      {% endif %}"
-                {% if request.resolver_match.url_name == 'clientes' %}aria-current="page"{% endif %}>
-                <i class="ri-group-line fs-5 {% if request.resolver_match.url_name == 'clientes' %}text-info{% endif %}"></i>
-                <span class="menu-text">Clientes</span>
-              </a>
-                {% with urlname=request.resolver_match.url_name %}
-                {% if urlname == 'informes' or urlname == 'informes_reponedor' or urlname == 'informes_reposicion' %}
-                  <a href="{% url 'informes' %}"
-                    class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light bg-light bg-opacity-10 border-start border-4 border-info shadow-sm"
-                    aria-current="page">
-                    <i class="ri-file-list-line fs-5 text-info"></i>
-                    <span class="menu-text">Informes</span>
-                  </a>
-                {% else %}
-                  <a href="{% url 'informes' %}"
-                    class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light">
-                    <i class="ri-file-list-line fs-5"></i>
-                    <span class="menu-text">Informes</span>
-                  </a>
-                {% endif %}
-                {% endwith %}
-          {% if request.user.is_superuser or request.user|has_role:"Operador" %}
-          <a href="{% url 'pagos' %}"
-            class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
-                  {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}
-                    bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
-                  {% endif %}"
-            {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}aria-current="page"{% endif %}>
-            <i class="ri-money-dollar-circle-line fs-5 {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}text-info{% endif %}"></i>
-            <span class="menu-text">Pagos</span>
-          {% endif %}
-          </a>
-            {% if request.user|has_role:"Reponedor,Operador" %}
-              <a class="nav-link text-light d-flex align-items-center gap-2 mb-3" role="button" tabindex="0">
-                <i class="ri-refresh-line fs-5"></i>
-                <span class="menu-text">Reposiciones</span>
-              </a>
-            {% endif %}
-            <a href="{% url 'configuracion' %}"
-              class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
-                    {% if request.resolver_match.url_name == 'configuracion' %}
-                      bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
-                    {% endif %}"
-              {% if request.resolver_match.url_name == 'configuracion' %}aria-current="page"{% endif %}>
-              <i class="ri-settings-3-line fs-5 {% if request.resolver_match.url_name == 'configuracion' %}text-info{% endif %}"></i>
-              <span class="menu-text">Configuración</span>
-            </a>
-        </nav>
+<!-- Navegación -->
+<nav class="nav flex-column mb-auto px-1">
+
+  <!-- Usuarios -->
+  <a href="{% url 'usuarios' %}"
+     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+            {% if request.resolver_match.url_name == 'usuarios' %}
+              bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+            {% endif %}"
+     {% if request.resolver_match.url_name == 'usuarios' %}aria-current="page"{% endif %}>
+    <i class="ri-group-2-line fs-5 {% if request.resolver_match.url_name == 'usuarios' %}text-info{% endif %}"></i>
+    <span class="menu-text">Usuarios</span>
+  </a>
+
+  <!-- Productos -->
+  <a href="{% url 'productos' %}"
+     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+            {% if request.resolver_match.url_name == 'productos' %}
+              bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+            {% endif %}"
+     {% if request.resolver_match.url_name == 'productos' %}aria-current="page"{% endif %}>
+    <i class="ri-function-line fs-5 {% if request.resolver_match.url_name == 'productos' %}text-info{% endif %}"></i>
+    <span class="menu-text">Productos</span>
+  </a>
+
+  <!-- Clientes -->
+  <a href="{% url 'clientes' %}"
+     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+            {% if request.resolver_match.url_name == 'clientes' %}
+              bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+            {% endif %}"
+     {% if request.resolver_match.url_name == 'clientes' %}aria-current="page"{% endif %}>
+    <i class="ri-group-line fs-5 {% if request.resolver_match.url_name == 'clientes' %}text-info{% endif %}"></i>
+    <span class="menu-text">Clientes</span>
+  </a>
+
+  <!-- Informes (manteniendo la lógica con with/if) -->
+  {% with urlname=request.resolver_match.url_name %}
+    {% if urlname == 'informes' or urlname == 'informes_reponedor' or urlname == 'informes_reposicion' %}
+      <a href="{% url 'informes' %}"
+         class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light bg-light bg-opacity-10 border-start border-4 border-info shadow-sm"
+         aria-current="page">
+        <i class="ri-file-list-line fs-5 text-info"></i>
+        <span class="menu-text">Informes</span>
+      </a>
+    {% else %}
+      <a href="{% url 'informes' %}"
+         class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light">
+        <i class="ri-file-list-line fs-5"></i>
+        <span class="menu-text">Informes</span>
+      </a>
+    {% endif %}
+  {% endwith %}
+
+  <!-- Pagos (visible para superuser u Operador) -->
+  {% if request.user.is_superuser or request.user|has_role:"Operador" %}
+    <a href="{% url 'pagos' %}"
+       class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+              {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}
+                bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+              {% endif %}"
+       {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}aria-current="page"{% endif %}>
+      <i class="ri-money-dollar-circle-line fs-5 {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}text-info{% endif %}"></i>
+      <span class="menu-text">Pagos</span>
+    </a>
+  {% endif %}
+
+  <!-- Reposiciones (visible para Reponedor u Operador) -->
+  {% if request.user|has_role:"Reponedor,Operador" %}
+    <a class="nav-link text-light d-flex align-items-center gap-2 mb-3" role="button" tabindex="0">
+      <i class="ri-refresh-line fs-5"></i>
+      <span class="menu-text">Reposiciones</span>
+    </a>
+  {% endif %}
+
+  <!-- Pedidos (visible para superuser u Operador) -->
+  {% if request.user.is_superuser or request.user|has_role:"Operador" %}
+    <a href="{% url 'pedidos' %}"
+      class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+              {% if request.resolver_match.url_name == 'pedidos' %}
+                bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+              {% endif %}"
+      {% if request.resolver_match.url_name == 'pedidos' %}aria-current="page"{% endif %}>
+      <i class="ri-shopping-bag-3-line fs-5 {% if request.resolver_match.url_name == 'pedidos' %}text-info{% endif %}"></i>
+      <span class="menu-text">Pedidos</span>
+    </a>
+  {% endif %}
+
+  <!-- Configuración -->
+  <a href="{% url 'configuracion' %}"
+     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+            {% if request.resolver_match.url_name == 'configuracion' %}
+              bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+            {% endif %}"
+     {% if request.resolver_match.url_name == 'configuracion' %}aria-current="page"{% endif %}>
+    <i class="ri-settings-3-line fs-5 {% if request.resolver_match.url_name == 'configuracion' %}text-info{% endif %}"></i>
+    <span class="menu-text">Configuración</span>
+  </a>
+
+</nav>
+
       </aside>
 
       <!-- Contenido -->

@@ -1,0 +1,153 @@
+{% load humanize %}
+
+<div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-2 px-3">
+  <div class="d-flex flex-column">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge rounded-pill bg-dark-subtle text-dark-emphasis">#{{ pedido.numero }}</span>
+      <span class="fw-semibold small">{{ pedido.cliente.nombre }}</span>
+    </div>
+    <small class="text-muted">Editando · Creado: {{ pedido.fecha_creado|date:"d/m/Y H:i" }}</small>
+  </div>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+</div>
+
+<form id="formEditarPedido" method="post" enctype="multipart/form-data" action="{% url 'pedido_editar_modal' pedido.id %}">
+  {% csrf_token %}
+
+  <div class="modal-body py-3">
+    <!-- Campos principales -->
+    <div class="row g-2 mb-2">
+    <div class="col-md-6">
+      <label class="form-label small mb-1">Cliente</label>
+
+      <div class="dropdown w-100" id="clienteDropdownEdit">
+        <button
+          class="btn w-100 text-start d-flex justify-content-between align-items-center border form-select-custom"
+          type="button"
+          data-bs-toggle="dropdown"
+          aria-expanded="false"
+          id="clienteDropdownBtnEdit"
+        >
+          <span id="clienteSeleccionadoEdit" class="text-truncate flex-grow-1">
+            {{ pedido.cliente.nombre|default:"Seleccionar cliente..." }}
+          </span>
+          <i class="ri-arrow-down-s-line ms-2"></i>
+        </button>
+
+        <ul class="dropdown-menu w-100 shadow-sm p-2" style="max-height:300px; overflow:auto;">
+          <li class="mb-2 position-sticky top-0 bg-body p-0">
+            <input
+              id="buscadorClienteEdit"
+              type="text"
+              class="form-control form-control-sm"
+              placeholder="Buscar cliente..."
+              autocomplete="off"
+            >
+          </li>
+          <li><hr class="dropdown-divider"></li>
+
+          {% for c in form.fields.cliente.queryset %}
+            <li>
+              <button
+                type="button"
+                class="dropdown-item text-truncate cliente-opcion-edit {% if c.id == pedido.cliente_id %}active{% endif %}"
+                data-id="{{ c.id }}"
+                title="{{ c.nombre }}"
+              >
+                {{ c.nombre }}
+              </button>
+            </li>
+          {% empty %}
+            <li><span class="dropdown-item-text text-muted small">Sin clientes disponibles</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      {# Campo real oculto que el backend espera (name="cliente") #}
+      <input type="hidden" name="cliente" id="id_cliente_hidden_edit"
+            value="{{ form.initial.cliente|default:pedido.cliente_id }}">
+    </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1">Estado</label>
+        {{ form.estado }}
+      </div>
+      <div class="col-12">
+        <label class="form-label small mb-1">Notas</label>
+        {{ form.notas }}
+      </div>
+
+      <div class="col-12 mt-1">
+        <label for="id_adjuntos_editar" class="form-label small mb-1">Adjuntar archivos (OC, etc.)</label>
+        <input type="file" name="adjuntos" id="id_adjuntos_editar" class="form-control" multiple
+               accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.tif,.tiff,.bmp,.heic,.heif">
+        <div class="form-text">Puedes seleccionar varios archivos.</div>
+      </div>
+    </div>
+
+    <hr class="my-2">
+
+    <!-- Encabezado productos -->
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="mb-0 small text-uppercase text-muted">Productos</h6>
+      <button id="edit-add-item" type="button" class="btn btn-sm btn-outline-primary">
+        <i class="ri-add-line"></i> Agregar producto
+      </button>
+    </div>
+
+    <!-- Tabla productos -->
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light small">
+          <tr class="text-nowrap">
+            <th style="width:40%">Producto</th>
+            <th class="text-center d-none d-sm-table-cell" style="width:15%">Unidad</th>
+            <th class="text-center" style="width:15%">Cantidad</th>
+            <th class="text-end d-none d-md-table-cell" style="width:15%">Precio unit.</th>
+            <th class="text-end" style="width:15%">Subtotal</th>
+            <th class="text-center" style="width:5%"></th>
+          </tr>
+        </thead>
+        <tbody id="edit-items-tbody" class="small">
+          {{ formset.management_form }}
+          {% for f in formset %}
+            <tr class="item-row">
+              <td>{{ f.producto }}</td>
+              <td class="item-unidad text-muted small d-none d-sm-table-cell">—</td>
+              <td class="text-center">{{ f.cantidad }}</td>
+              <td class="text-end d-none d-md-table-cell">{{ f.precio_unitario }}</td>
+              <td class="item-subtotal text-end text-muted small">—</td>
+              <td class="text-center">
+                <button type="button" class="btn btn-link btn-sm text-danger remove-item" title="Quitar">
+                  <i class="ri-close-circle-line"></i>
+                </button>
+              </td>
+              {{ f.id }} {{ f.DELETE }}
+            </tr>
+          {% empty %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- JSON con catálogo de productos para el modal EDITAR -->
+    <script id="productos-data-edit" type="application/json">{{ productos_json|safe }}</script>
+  </div>
+
+  <div class="modal-footer border-0 pt-2">
+    <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+    <button type="submit" class="btn btn-dark btn-sm">Guardar cambios</button>
+  </div>
+</form>
+
+<style>
+/* Compactar y homogeneizar el modal */
+.modal-body .form-label { line-height: 1.2; }
+.table td, .table th { vertical-align: middle; }
+
+/* Responsivo minimalista en tabla */
+@media (min-width: 992px) {
+  .table tbody tr > * { border-top: 1px solid rgba(0,0,0,.05); }
+}
+
+/* Ocultar checkbox delete del formset dentro de este modal */
+#modalEditarPedido input[type="checkbox"][name$="-DELETE"] { display: none !important; }
+</style>

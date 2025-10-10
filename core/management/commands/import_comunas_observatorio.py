@@ -1,3 +1,4 @@
+#core/management/commands/import_comunas_observatorio.py
 import csv
 import unicodedata
 from django.core.management.base import BaseCommand, CommandError

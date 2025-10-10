@@ -1,8 +1,9 @@
 {% extends "core/base.html" %}
 {% load static %}
-{% block title %}Informes — {{ usuario.nombre_completo }}{% endblock %}
 {% load humanize %}
 {% load l10n %}
+
+{% block title %}Informes — {{ usuario.nombre_completo }}{% endblock %}
 
 {% block topbar %}
 <div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
@@ -27,6 +28,45 @@
 <style>
   /* Hover del logout */
   #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+
+  /* Tarjetas sucursales */
+  .suc-card { transition: transform .12s ease; }
+  .suc-card:hover { transform: translateY(-2px); }
+  .mini-mono { font-variant-numeric: tabular-nums; }
+
+  /* Barra de progreso compacta */
+  .progress-xs { height: .5rem; }
+
+  /* Totales sticky (opcional) */
+  @media (min-width: 992px) {
+    .sticky-summary { position: sticky; top: 1rem; }
+  }
+
+/* Barra de progreso dinámica y más visible */
+.progress-bar {
+  transition: width .4s ease, background-color .4s ease;
+  background-color: var(--bs-secondary-bg-subtle); /* gris base */
+}
+
+/* 0–1 reposiciones → gris */
+.progress-bar[data-level="1"] {
+  background-color: rgba(108,117,125,0.4);  /* gris medio */
+}
+
+/* 2 reposiciones → azul medio */
+.progress-bar[data-level="2"] {
+  background-color: rgba(13,110,253,0.55);  /* azul Bootstrap más visible */
+}
+
+/* 3 reposiciones → azul fuerte */
+.progress-bar[data-level="3"] {
+  background-color: rgba(13,110,253,0.75);
+}
+
+/* 4 reposiciones (tope) → verde intenso */
+.progress-bar[data-level="4"] {
+  background-color: rgba(25,135,84,0.65);   /* verde pastel fuerte */
+}
 </style>
 
 <!-- MENSAJES -->
@@ -39,7 +79,7 @@
   {% endfor %}
 </div>
 
-<!-- Encabezado con rango y buscador -->
+<!-- Encabezado con rango/busqueda -->
 <div class="card border-0 shadow-sm mb-3">
   <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div class="small text-muted">
@@ -65,51 +105,237 @@
   </div>
 </div>
 
-<!-- Tabla de reposiciones -->
-<div class="card border-0 shadow-sm">
-  <div class="card-body">
-    <div class="table-responsive-sm">
-      <table class="table table-sm align-middle">
-        <thead class="table-light">
-          <tr>
-            <th class="text-muted small">Fecha</th>
-            <th class="text-muted small">Cliente</th>
-            <th class="text-muted small">Sucursal</th>
-            <th class="text-muted small">Geo</th>
-            <th class="text-muted small">Obs.</th>
-            <th class="text-muted small text-end">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for r in reps %}
-          <tr>
-            <td>{{ r.fecha|date:"d/m/Y" }}</td>
-            <td>{{ r.sucursal.cliente.nombre }}</td>
-            <td>{{ r.sucursal.nombre }}</td>
-              <td>
-                {% if r.latitud and r.longitud %}
-                  {% with lat=r.latitud|stringformat:".6f" lng=r.longitud|stringformat:".6f" %}
-                    <a class="small" target="_blank" rel="noopener"
-                      href="https://www.google.com/maps?q={{ lat }},{{ lng }}">
-                      {{ lat }}, {{ lng }}
-                    </a>
-                  {% endwith %}
-                {% else %}
-                  <span class="text-muted small">sin pos.</span>
-                {% endif %}
-              </td>
-            <td class="small text-truncate" style="max-width:200px;">{{ r.observacion|default:"—" }}</td>
-            <td class="text-end">
-              <a href="{% url 'informes_reposicion' r.id %}" class="btn btn-outline-secondary btn-sm">
-                <i class="ri-eye-line"></i>
-              </a>
-            </td>
-          </tr>
-        {% empty %}
-          <tr><td colspan="6" class="text-center text-muted small py-4">Sin resultados.</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
+<div class="row g-3">
+  <!-- Columna: tarjetas por sucursal asignada -->
+  <div class="col-12 col-lg-8">
+    <div class="card border-0 shadow-sm suc-card">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h2 class="h6 m-0 d-flex align-items-center gap-2">
+          <i class="ri-store-2-line text-secondary"></i> Sucursales asignadas y pago del mes
+        </h2>
+        <span class="small text-muted">Tope por sucursal: 4 reposiciones</span>
+      </div>
+      <div class="card-body">
+        {% if asignaciones %}
+          <div class="row g-3">
+            {% for asg in asignaciones %}
+
+              <div class="col-12">
+                <div class="border rounded-3 p-3">
+                  <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                    <div>
+                      <div class="fw-semibold">
+                        {{ asg.sucursal.cliente.nombre }} — {{ asg.sucursal.nombre }}
+                      </div>
+                      <div class="text-muted small">
+                        Valor mensual asignado: <span class="mini-mono">${{ asg.valor_mensual|intcomma }}</span>
+                        {% if asg.ultima_fecha %} · Última repo: {{ asg.ultima_fecha|date:"d/m/Y" }}{% endif %}
+                      </div>
+                    </div>
+                    <div class="text-end">
+                      <div class="small text-muted">Reposiciones del mes</div>
+                      <div class="fs-5 mini-mono">
+                        {{ asg.n_repos|default:0 }} / 4
+                      </div>
+                    </div>
+                  </div>
+
+                  {# Progreso: (n_repos / 4)*100 #}
+                  <div class="mt-2">
+                    {% with percent=None %}
+                      {% widthratio asg.n_repos|default:0 4 100 as percent %}
+                      <div class="progress progress-xs" role="progressbar" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar" style="width: {{ percent }}%;" data-level="{{ asg.n_repos|default:0 }}"></div>
+                      </div>
+                    {% endwith %}
+                  </div>
+
+                  {# Pago prorrateado: valor_mensual * (n_repos / 4) #}
+                  <div class="d-flex justify-content-between align-items-center mt-2">
+                    <div class="small text-muted">
+                    </div>
+                    <div class="text-end">
+                      {% with tmp=None pago=None %}
+                        {% widthratio asg.n_repos|default:0 4 asg.valor_mensual as tmp %}
+                        {# widthratio devuelve entero; lo mostramos con separadores #}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                          A pagar este mes: <span class="mini-mono">${{ tmp|intcomma }}</span>
+                        </span>
+                      {% endwith %}
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="text-center text-muted small py-4">Este reponedor no tiene sucursales asignadas.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Tabla de reposiciones del período -->
+    <div class="card border-0 shadow-sm mt-3">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h2 class="h6 m-0 d-flex align-items-center gap-2">
+          <i class="ri-file-list-line text-secondary"></i> Reposiciones en el período
+        </h2>
+        <span class="small text-muted">
+          {% localize off %}{{ desde|date:"d/m/Y" }} — {{ hasta|date:"d/m/Y" }}{% endlocalize %}
+        </span>
+      </div>
+      <div class="card-body">
+        <div class="table-responsive-sm">
+          <table class="table table-sm align-middle">
+            <thead class="table-light">
+              <tr>
+                <th class="text-muted small">Fecha</th>
+                <th class="text-muted small">Cliente</th>
+                <th class="text-muted small">Sucursal</th>
+                <th class="text-muted small">Geo</th>
+                <th class="text-muted small">Obs.</th>
+                <th class="text-muted small text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in reps %}
+              <tr>
+                <td>{{ r.fecha|date:"d/m/Y" }}</td>
+                <td>{{ r.sucursal.cliente.nombre }}</td>
+                <td>{{ r.sucursal.nombre }}</td>
+                <td>
+                  {% if r.latitud and r.longitud %}
+                    {% with lat=r.latitud|stringformat:".6f" lng=r.longitud|stringformat:".6f" %}
+                      <a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ lat }},{{ lng }}">
+                        {{ lat }}, {{ lng }}
+                      </a>
+                    {% endwith %}
+                  {% else %}
+                    <span class="text-muted small">sin pos.</span>
+                  {% endif %}
+                </td>
+                <td class="small text-truncate" style="max-width:200px;">{{ r.observacion|default:"—" }}</td>
+                <td class="text-end">
+                  <a href="{% url 'informes_reposicion' r.id %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="ri-eye-line"></i>
+                  </a>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="text-center text-muted small py-4">Sin resultados.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- Columna: resumen del período -->
+<div class="col-12 col-lg-4">
+  <div class="card border-0 shadow-sm sticky-summary">
+    <div class="card-header bg-white border-0">
+      <h2 class="h6 m-0 d-flex align-items-center gap-2">
+        <i class="ri-calculator-line text-secondary"></i> Resumen del mes
+      </h2>
+    </div>
+
+    <div class="card-body">
+
+      {# ───── Sucursales (prorrateo) ───── #}
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small text-muted text-uppercase">Sucursales</span>
+      </div>
+
+      <ul class="list-group list-group-flush mb-3">
+        {% if asignaciones %}
+          {% for asg in asignaciones %}
+            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+              <div class="me-2">
+                <div class="small fw-semibold text-truncate" style="max-width:180px;">
+                  {{ asg.sucursal.cliente.nombre }} — {{ asg.sucursal.nombre }}
+                </div>
+                <div class="text-muted small">
+                  {{ asg.n_repos|default:0 }}/4 repos · 
+                  {% localize on %}valor ${{ asg.valor_mensual|floatformat:0 }}{% endlocalize %}
+                </div>
+              </div>
+              <div class="mini-mono">
+                {% widthratio asg.n_repos|default:0 4 asg.valor_mensual as pago_prorrateado %}
+                {% localize on %}${{ pago_prorrateado|floatformat:0 }}{% endlocalize %}
+              </div>
+            </li>
+          {% endfor %}
+        {% else %}
+          <li class="list-group-item px-0 text-muted small">Sin sucursales asignadas.</li>
+        {% endif %}
+      </ul>
+
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="small text-muted">SUBTOTAL SUCURSALES</div>
+        <div class="fw-semibold mini-mono">
+          {% if total_pago_mes is not None %}
+            {% localize on %}${{ total_pago_mes|floatformat:0 }}{% endlocalize %}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <hr class="my-3">
+
+      {# ───── Bonos del mes ───── #}
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small text-muted text-uppercase">Bonos</span>
+        <i class="ri-medal-2-line text-warning"></i>
+      </div>
+
+      {% if bonos_mes %}
+        <ul class="list-group list-group-flush mb-3">
+          {% for b in bonos_mes %}
+            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+              <div class="me-2 small text-truncate" style="max-width:180px;">
+                {{ b.sucursal.cliente.nombre }} — {{ b.sucursal.nombre }}
+                {% if b.concepto %}<span class="text-muted">· {{ b.concepto }}</span>{% endif %}
+              </div>
+              <div class="mini-mono">
+                {% localize on %}${{ b.monto|floatformat:0 }}{% endlocalize %}
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="text-muted small mb-3">Sin bonos en este mes.</div>
+      {% endif %}
+
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="small text-muted">SUBTOTAL BONOS</div>
+        <div class="fw-semibold mini-mono">
+          {% if total_bonos_mes is not None %}
+            {% localize on %}${{ total_bonos_mes|floatformat:0 }}{% endlocalize %}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <hr class="my-3">
+
+      {# ───── TOTAL MENSUAL (sucursales + bonos) ───── #}
+      <div class="d-flex justify-content-between align-items-center">
+        <div class="small text-muted">TOTAL A PAGAR:</div>
+        <div class="fw-bold mini-mono">
+          {% if total_mensual is not None %}
+            {% localize on %}${{ total_mensual|floatformat:0 }}{% endlocalize %}
+          {% elif total_pago_mes is not None and total_bonos_mes is not None %}
+            {% localize on %}${{ total_pago_mes|add:total_bonos_mes|floatformat:0 }}{% endlocalize %}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </div>
+      </div>
+
     </div>
   </div>
 </div>

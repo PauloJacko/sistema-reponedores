@@ -23,7 +23,7 @@
       --soft: 0 6px 18px rgba(16,24,40,.06);
       --radius: 14px;
       --radius-sm: 10px;
-      --tap: 44px; /* alto mínimo touch */
+      --tap: 44px; 
     }
 
     /* Tipografía y base */
@@ -195,6 +195,24 @@
   padding: .25rem .6rem;      
   line-height: 1.2;
 }
+
+  /* Banners más visibles */
+  .alert-strong{
+    font-size: 0.98rem;
+    border-left-width: 6px !important;
+    border-left-style: solid !important;
+  }
+  .alert-success{ border-left-color:#16a34a !important; }
+  .alert-warning{ border-left-color:#f59e0b !important; }
+  .alert-danger{  border-left-color:#dc2626 !important; }
+  .alert-info, .alert-secondary{ border-left-color:#0ea5e9 !important; }
+
+  /* Pila de mensajes con ancho legible */
+  .messages-stack{
+    max-width: 860px;
+    margin-inline: auto;
+  }
+
   </style>
 </head>
 <body>
@@ -216,16 +234,31 @@
     </div>
   </header>
 
-  <main class="container">
+{% if messages %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (!window.alertify) return;
+  alertify.set('notifier','position','top-center');
+  alertify.set('notifier','delay', 7);
 
-    <!-- Mensajes -->
-    {% if messages %}
-      <div id="messages" class="mb-3">
-        {% for m in messages %}
-          <div class="alert alert-{{ m.tags }} mb-2 py-2 px-3 small">{{ m }}</div>
-        {% endfor %}
-      </div>
-    {% endif %}
+  {% for m in messages %}
+    {% with tag=m.tags|default:'info' %}
+      {% if 'danger' in tag %}
+        alertify.error("{{ m|escapejs }}");
+      {% elif 'warning' in tag %}
+        alertify.warning("{{ m|escapejs }}");
+      {% elif 'success' in tag %}
+        alertify.success("{{ m|escapejs }}");
+      {% else %}
+        alertify.message("{{ m|escapejs }}");
+      {% endif %}
+    {% endwith %}
+  {% endfor %}
+});
+</script>
+{% endif %}
+
+  <main class="container">
 
     <!-- Formulario de carga -->
     <div class="card mb-3">
@@ -235,6 +268,7 @@
         </h5>
 
         <form id="formReposicion" method="post" enctype="multipart/form-data" class="row g-3">
+        <input type="hidden" name="confirmar_intervalo" id="confirmar_intervalo" value="0">
           {% csrf_token %}
           <!-- Geo (oculta) -->
           <input type="hidden" name="latitud"   id="geo_lat">
@@ -571,7 +605,8 @@
       SUCURSALES: {{ sucursales|safe }},
       PRODUCTOS:  {{ productos|safe }},
       UNIDADES:   {{ unidades|safe }},
-      MAX_LINEAS: {{ max_lineas|default:10 }}
+      MAX_LINEAS: {{ max_lineas|default:10 }},
+      ULTIMAS_REP_SUC: {{ ultimas_rep_suc|safe }}
     };
   </script>
 
@@ -998,7 +1033,7 @@
   <script>
     document.addEventListener("DOMContentLoaded", function () {
       document.querySelectorAll('#messages .alert').forEach(function (a) {
-        setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 3000);
+        setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 5000);
       });
     });
   </script>
@@ -1056,7 +1091,6 @@
 </script>
 
 <!-- Validación, captura de GEO y envío -->
-
 <script>
   document.addEventListener("DOMContentLoaded", function () {
     const form      = document.getElementById("formReposicion");
@@ -1078,34 +1112,28 @@
     // geo inputs
     const geoLat = document.getElementById('geo_lat');
     const geoLng = document.getElementById('geo_lng');
-    const geoAcc = document.getElementById('geo_acc');
+
+    // segunda confirmación (hidden)
+    const confirmarIntervalo = document.getElementById('confirmar_intervalo');
+
+    // archivos (galería + cámara)
+    const inputGallery = document.getElementById('archivo');
+    const inputCamera  = document.getElementById('archivo_cam');
+
+    // APPDATA: últimas fechas por sucursal
+    const ULTIMAS_REP_SUC = (window.APPDATA && window.APPDATA.ULTIMAS_REP_SUC) || {};
 
     if (!form || !btnSubir) return;
 
     let confirmed = false;
 
-    // Helper: obtener posición como promesa
-    function getPosition(options = { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }) {
-      return new Promise((resolve) => {
-        if (!("geolocation" in navigator)) {
-          resolve({ ok:false, reason:"unsupported" });
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const { latitude, longitude, accuracy } = pos.coords || {};
-            resolve({ ok:true, lat: latitude, lng: longitude, acc: accuracy });
-          },
-          (err) => {
-            // err.code: 1 PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT
-            resolve({ ok:false, reason: err.code || "error" });
-          },
-          options
-        );
-      });
+    // Helpers
+    function allFiles() {
+      const out = [];
+      if (inputGallery?.files) out.push(...inputGallery.files);
+      if (inputCamera?.files)  out.push(...inputCamera.files);
+      return out;
     }
-
-    // Helper: setea botón en modo "cargando"
     function setLoading(text){
       btnSubir.disabled = true;
       btnSubir.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> ${text}`;
@@ -1114,11 +1142,28 @@
       btnSubir.disabled = false;
       btnSubir.innerHTML = `<i class="ri-upload-cloud-2-line me-1"></i> Subir`;
     }
+    function getPosition(options = { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }) {
+      return new Promise((resolve) => {
+        if (!("geolocation" in navigator)) {
+          resolve({ ok:false, reason:"unsupported" }); return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords || {};
+            resolve({ ok:true, lat: latitude, lng: longitude, acc: accuracy });
+          },
+          (err) => { resolve({ ok:false, reason: err.code || "error" }); },
+          options
+        );
+      });
+    }
+    function parseISO(d){ try{ return d ? new Date(d+"T00:00:00") : null; }catch(e){ return null; } }
+    function diffDays(a,b){ const MS=24*60*60*1000; return Math.round((a-b)/MS); }
 
     btnSubir.addEventListener("click", async function () {
       if (confirmed) return;
 
-      // --- BLINDAJE: deshabilitar selects ocultos vacíos antes del checkValidity ---
+      // --- BLINDAJE para checkValidity (deshabilita selects ocultos vacíos) ---
       const reenable = [];
       if (selCliente && !selCliente.value && !selCliente.disabled) { selCliente.disabled = true; reenable.push(selCliente); }
       if (selSucursal && !selSucursal.value && !selSucursal.disabled) { selSucursal.disabled = true; reenable.push(selSucursal); }
@@ -1155,7 +1200,7 @@
       // 3) Líneas de producto
       const filas = lineasContainer?.querySelectorAll('.linea-item') || [];
       if (!filas.length) {
-        alert('Debes agregar al menos un producto.');
+        alertify.error('Debes agregar al menos un producto.');
         reenable.forEach(el => el.disabled = false);
         return;
       }
@@ -1171,34 +1216,40 @@
         }
       }
 
-      // 4) Capturar GEO antes de confirmar
-      setLoading('Obteniendo ubicación...');
-      // limpia anteriores
-      if (geoLat) geoLat.value = '';
-      if (geoLng) geoLng.value = '';
-      if (geoAcc) geoAcc.value = '';
-
-      const geo = await getPosition();
-      if (geo.ok) {
-        if (geoLat) geoLat.value = String(geo.lat);
-        if (geoLng) geoLng.value = String(geo.lng);
-        if (geoAcc && typeof geo.acc !== 'undefined') geoAcc.value = String(Math.round(geo.acc));
-      } else {
-        // Si falla, seguimos igual (guardas sin geo), pero puedes avisar suavemente
-        if (window.alertify) {
-          alertify.message('No se pudo obtener tu ubicación (permiso o señal). Se enviará sin geolocalización.');
-        }
+      // 4) FOTO OBLIGATORIA (al menos una imagen)
+      const files = allFiles();
+      if (!files.length) {
+        alertify.error('Debes adjuntar al menos una foto.');
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+      const hasImage = files.some(f => (f.type || '').toLowerCase().startsWith('image/'));
+      if (!hasImage) {
+        alertify.error('Debes adjuntar al menos una FOTO (imagen).');
+        reenable.forEach(el => el.disabled = false);
+        return;
       }
 
-      // 5) Confirmación y envío
-      const proceed = () => {
-        confirmed = true;
-        setLoading('Subiendo...');
-        form.submit(); // envío nativo
-      };
+      // 5) SEGUNDA CONFIRMACIÓN POR INTERVALO < 7 DÍAS (no bloqueante, pero obliga a confirmar)
+      //    - Comparamos contra la última fecha en esta sucursal (si existe).
+      const fechaInput = form.querySelector('input[name="fecha"]');
+      const fechaSel = parseISO(fechaInput?.value || '');
+      const sucId = selSucursal.value ? String(selSucursal.value) : null;
 
-      if (window.alertify) {
-        unsetLoading(); // para que no se vea "cargando" durante el modal
+      async function doGeolocateThenFinalConfirm() {
+        // Capturar GEO antes de confirmar
+        setLoading('Obteniendo ubicación...');
+        if (geoLat) geoLat.value = ''; if (geoLng) geoLng.value = '';
+        const geo = await getPosition();
+        if (geo.ok) {
+          if (geoLat) geoLat.value = String(geo.lat);
+          if (geoLng) geoLng.value = String(geo.lng);
+        } else {
+          alertify.message('No se pudo obtener tu ubicación. Se enviará sin geolocalización.');
+        }
+
+        // Confirmación final
+        unsetLoading();
         alertify
           .confirm(
             `<div class="d-flex align-items-start gap-3">
@@ -1207,21 +1258,115 @@
                  <p class="mb-0 text-muted small">¿Confirmas el envío?</p>
                </div>
              </div>`,
-            proceed,
-            function () {} // cancelado
+            () => {
+              confirmed = true;
+              setLoading('Subiendo...');
+              form.submit();
+            },
+            () => { /* cancel */ }
           )
           .set("title", "Confirmación")
           .set("reverseButtons", true);
-      } else {
-        if (confirm('¿Confirmas el envío de la reposición?')) proceed();
-        else unsetLoading();
       }
 
-      // re-habilita lo que apagaste si el usuario cancela (en proceed() ya no importa)
+      function askSecondConfirmation(msgHtml) {
+          const inst = alertify.confirm(
+            msgHtml,
+            () => { // OK
+              if (confirmar_intervalo) confirmar_intervalo.value = '1';
+              doGeolocateThenFinalConfirm();
+            },
+            () => { // Cancel
+              if (confirmar_intervalo) confirmar_intervalo.value = '0';
+            }
+          );
+
+          inst
+            .set('title', '⚠️ Confirmación adicional')
+            .set('labels', { ok: 'Registrar de todas formas', cancel: 'Cancelar' })
+            .set('closable', false)           // no cerrar con la X
+            .set('closableByDimmer', false)   // no cerrar clickeando fuera
+            .set('reverseButtons', true)      // Cancel a la derecha
+            .set('onshow', function () {
+              // Pinta el diálogo en modo "peligro"/rojo
+              this.elements.dialog.classList.add('ajs-danger');
+            });
+        }
+
+      const ultimaISO = sucId ? ULTIMAS_REP_SUC[sucId] : null;
+      let necesita2da = false;
+      if (fechaSel && ultimaISO) {
+        const ultima = parseISO(ultimaISO);
+        if (ultima) {
+          const delta = diffDays(fechaSel, ultima); // positivo si fechaSel >= ultima
+          if (delta >= 0 && delta < 7) {
+            necesita2da = true;
+            const texto = (delta === 0)
+              ? "Hoy ya registraste una reposición en esta sucursal."
+              : (delta === 1)
+                ? "Hace 1 día registraste una reposición en esta sucursal."
+                : `Hace ${delta} días registraste una reposición en esta sucursal.`;
+            const html = `<div class="d-flex align-items-start gap-3">
+                            <div>
+                              <h6 class="mb-1">Confirmación adicional</h6>
+                              <p class="mb-0 text-muted small">${texto} ¿Deseas continuar?</p>
+                            </div>
+                          </div>`;
+            // Lanza 2da confirmación
+            askSecondConfirmation(html);
+          }
+        }
+      }
+
+      // Si NO requiere segunda confirmación, seguimos al flujo normal (geo + confirmación final)
+      if (!necesita2da) {
+        doGeolocateThenFinalConfirm();
+      }
+
+      // re-habilita controles que deshabilitamos para checkValidity
       reenable.forEach(el => el.disabled = false);
     });
   });
 </script>
+
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const stack = document.getElementById('messages');
+    if (!stack) return;
+
+    // Configura Alertify
+    if (window.alertify) {
+      alertify.set('notifier','position', 'top-center');
+      alertify.set('notifier','delay', 7); // seg de visibilidad
+    }
+
+    // Recorre cada alerta visual y además dispara un toast acorde
+    stack.querySelectorAll('.alert[role="alert"]').forEach(function (el) {
+      const text = el.querySelector('.msg-text')?.innerText?.trim() || el.innerText.trim();
+
+      // Toast con color según tipo
+      if (window.alertify) {
+        if (el.classList.contains('alert-danger'))  alertify.error(text);
+        else if (el.classList.contains('alert-warning')) alertify.warning(text);
+        else if (el.classList.contains('alert-success')) alertify.success(text);
+        else alertify.message(text);
+      }
+
+      // Autocierre suave en la versión banner
+      setTimeout(function(){
+        try { bootstrap.Alert.getOrCreateInstance(el).close(); } catch(e){}
+      }, 7000);
+    });
+
+    // Lleva el foco visual a la zona de mensajes (suave)
+    try {
+      const top = stack.getBoundingClientRect().top + window.scrollY - 12;
+      window.scrollTo({ top, behavior: 'smooth' });
+    } catch(e){}
+  });
+</script>
+
 
 </body>
 </html>

@@ -41,7 +41,7 @@
         <thead class="table-light">
           <tr>
             <th class="text-muted small">Período</th>
-            <th class="text-muted small text-end">Comisión</th>
+            <th class="text-muted small text-end">Reposiciones</th>
             <th class="text-muted small text-end">Bonos</th>
             <th class="text-muted small text-end">Total</th>
           </tr>
@@ -49,10 +49,8 @@
         <tbody>
           {% for row in resumen %}
           <tr>
-            <td>
-              {% localize off %}{{ row.mes }}-{{ row.anio }}{% endlocalize %}
-            </td>
-            <td class="text-end">${{ row.comision|floatformat:0 }}</td>
+            <td>{% localize off %}{{ row.mes }}-{{ row.anio }}{% endlocalize %}</td>
+            <td class="text-end">${{ row.reposiciones|floatformat:0 }}</td>
             <td class="text-end">${{ row.bonos|floatformat:0 }}</td>
             <td class="text-end fw-semibold">${{ row.total|floatformat:0 }}</td>
           </tr>

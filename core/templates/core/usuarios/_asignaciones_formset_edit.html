@@ -1,0 +1,140 @@
+{# templates/core/usuarios/_asignaciones_formset_edit.html #}
+{% load widget_tweaks %}
+
+<style>
+/* ===== Modal EDITAR: activar scroll vertical de forma confiable ===== */
+#modalEditarUsuario .modal-dialog {
+  /* altura total del diálogo dentro del viewport (restando márgenes del modal) */
+  height: calc(100dvh - var(--bs-modal-margin, 1rem) * 2) !important;
+  max-height: calc(100dvh - var(--bs-modal-margin, 1rem) * 2) !important;
+}
+#modalEditarUsuario .modal-content {
+  height: 100% !important;   /* para que el body pueda crecer dentro */
+  display: flex;
+  flex-direction: column;
+}
+#modalEditarUsuario .modal-header,
+#modalEditarUsuario .modal-footer {
+  flex: 0 0 auto;            /* fijos */
+}
+#modalEditarUsuario .modal-body {
+  flex: 1 1 auto;            /* ocupa el resto */
+  min-height: 0;             /* ★ CLAVE para que el overflow funcione en flex */
+  overflow-y: auto;          /* el scroll vive aquí */
+  overflow-x: hidden;
+}
+
+/* (Opcional) Si también quieres scroll propio en el bloque de asignaciones */
+#modalEditarUsuario #asgEditWrapper {
+  max-height: 55vh;          /* ajusta 45–60vh a gusto */
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overflow-x: hidden;
+}
+
+/* Botonera 'Agregar fila' pegada abajo del bloque de asignaciones */
+#modalEditarUsuario #asgEditWrapper .sticky-controls {
+  position: sticky;
+  bottom: 0;
+  background: var(--bs-body-bg);
+  border-top: 1px solid var(--bs-border-color);
+  padding-top: .5rem;
+  z-index: 1;
+}
+
+/* En pantallas con poca altura, da un poquito más de respiro */
+@media (max-height: 640px) {
+  #modalEditarUsuario .modal-dialog {
+    height: calc(100dvh - 1rem) !important;
+    max-height: calc(100dvh - 1rem) !important;
+  }
+}
+</style>
+
+
+<div id="asgEditBlock" class="mt-3">
+  <fieldset class="border rounded-3 p-3">
+    <legend class="small fw-semibold mb-2">Asignaciones de sucursal (Reponedor)</legend>
+
+    {{ formset.management_form }}
+    <div id="asgeForms">
+      {% for f in formset.forms %}
+        <div class="row g-2 align-items-end mb-2 asg-row js-asg-row">
+          {{ f.id }}
+
+          <div class="col-12 col-md-7">
+            <label class="form-label small mb-1">Sucursal</label>
+            {% render_field f.sucursal class+="form-select form-select-sm js-sucursal-picker" %}
+            {% for e in f.sucursal.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="col-8 col-md-3">
+            <label class="form-label small mb-1">Valor mensual (CLP)</label>
+            {{ f.valor_mensual }}
+            {% for e in f.valor_mensual.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="col-4 col-md-1">
+            <label class="form-label small mb-1 d-block">Activo</label>
+            {{ f.activo }}
+          </div>
+
+          <div class="col-12 col-md-1 d-flex align-items-end">
+            <button type="button" class="btn btn-sm btn-outline-danger w-100 js-remove-asg">
+              <i class="ri-delete-bin-6-line"></i>
+            </button>
+            <div class="d-none">
+              {{ f.DELETE|add_class:"js-delete-input" }}
+            </div>
+          </div>
+        </div>
+      {% empty %}
+        {# sin filas iniciales; se agregarán con el botón #}
+      {% endfor %}
+    </div>
+
+    <div class="d-flex gap-2 mt-2 sticky-controls">
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAsgeAdd">
+        <i class="ri-add-line"></i> Agregar fila
+      </button>
+    </div>
+
+    {% if formset.non_form_errors %}
+      <div class="text-danger small mt-2">
+        {% for e in formset.non_form_errors %}{{ e }}{% endfor %}
+      </div>
+    {% endif %}
+  </fieldset>
+</div>
+
+<template id="asgeEmptyForm">
+  {% with ef=formset.empty_form %}
+  <div class="row g-2 align-items-end mb-2 asg-row js-asg-row">
+    {{ ef.id }}
+
+    <div class="col-12 col-md-7">
+      <label class="form-label small mb-1">Sucursal</label>
+      {% render_field ef.sucursal class+="form-select form-select-sm js-sucursal-picker" %}
+    </div>
+
+    <div class="col-8 col-md-3">
+      <label class="form-label small mb-1">Valor mensual (CLP)</label>
+      {{ ef.valor_mensual }}
+    </div>
+
+    <div class="col-4 col-md-1">
+      <label class="form-label small mb-1 d-block">Activo</label>
+      {{ ef.activo }}
+    </div>
+
+    <div class="col-12 col-md-1 d-flex align-items-end">
+      <button type="button" class="btn btn-sm btn-outline-danger w-100 js-remove-asg">
+        <i class="ri-delete-bin-6-line"></i>
+      </button>
+      <div class="d-none">
+        {{ ef.DELETE|add_class:"js-delete-input" }}
+      </div>
+    </div>
+  </div>
+  {% endwith %}
+</template>

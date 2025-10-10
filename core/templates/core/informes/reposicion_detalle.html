@@ -27,6 +27,9 @@
 <style>
   /* Hover del logout */
   #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+
+  /* Imagen de la reposición debajo de Posición */
+.repo-foto img{ max-height:260px; width:100%; object-fit:cover; }
 </style>
 
 <!-- MENSAJES -->
@@ -55,17 +58,18 @@
         <div><strong>Posición:</strong>
           {% if rep.latitud and rep.longitud %}
             {% with lat=rep.latitud|stringformat:".6f" lng=rep.longitud|stringformat:".6f" %}
-              <a target="_blank" rel="noopener"
-                href="https://www.google.com/maps?q={{ lat }},{{ lng }}">
-                {{ lat }}, {{ lng }}
-              </a>
+              <a target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ lat }},{{ lng }}">{{ lat }}, {{ lng }}</a>
             {% endwith %}
           {% else %}
             <span class="text-muted">sin geolocalización</span>
           {% endif %}
         </div>
-        {% if rep.foto %}
-          <div class="mt-2"><a href="{{ rep.foto.url }}" target="_blank" rel="noopener">Ver foto</a></div>
+
+        {% if preview_url %}
+          <div class="mt-2">
+            <strong>Foto:</strong>
+            <a href="{{ preview_url }}" target="_blank" rel="noopener">Ver foto</a>
+          </div>
         {% endif %}
       </div>
     </div>
@@ -95,15 +99,15 @@
           <tr>
             <td>{{ l.producto.nombre }}</td>
             <td>{{ l.producto.sku }}</td>
-              <td>
-                {% if l.unidad %}
-                  {{ l.unidad.nombre }}{% if l.unidad.cantidad %} (x{{ l.unidad.cantidad }}){% endif %}
-                {% elif l.producto.unidad %}
-                  {{ l.producto.unidad.nombre }}{% if l.producto.unidad.cantidad %} (x{{ l.producto.unidad.cantidad }}){% endif %}
-                {% else %}
-                  —
-                {% endif %}
-              </td>
+            <td>
+              {% if l.unidad %}
+                {{ l.unidad.nombre }}{% if l.unidad.cantidad %} (x{{ l.unidad.cantidad }}){% endif %}
+              {% elif l.producto.unidad %}
+                {{ l.producto.unidad.nombre }}{% if l.producto.unidad.cantidad %} (x{{ l.producto.unidad.cantidad }}){% endif %}
+              {% else %}
+                —
+              {% endif %}
+            </td>
             <td class="text-end">{% localize off %}{{ l.cantidad }}{% endlocalize %}</td>
           </tr>
         {% empty %}

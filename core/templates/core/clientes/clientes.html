@@ -4,9 +4,6 @@
 
 {% block topbar %}
 
-
-
-
 <div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
   <div class="d-flex align-items-center gap-2">
     <i class="ri-group-line fs-5"></i>
@@ -23,6 +20,7 @@
     </a>
   </div>
 </div>
+
 {% endblock %}
 
 {% block content %}
@@ -274,13 +272,34 @@
                   {% for s in c.sucursales.all %}
                     <li class="list-group-item px-0 d-flex justify-content-between align-items-start">
                       <div class="me-3">
-                        <div class="fw-semibold">{{ s.nombre }}</div>
+                        <div class="d-flex align-items-center gap-2">
+                          <span class="fw-semibold">{{ s.nombre }}</span>
+                          {% if s.codigo %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border small">
+                              Código: {{ s.codigo }}
+                            </span>
+                          {% endif %}
+                          {% with trs=s.tipos_reposicion.all %}
+                            {% if trs %}
+                              {% for t in trs %}
+                                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border small">{{ t.nombre }}</span>
+                              {% endfor %}
+                            {% else %}
+                              <span class="text-muted small">Sin tipos asignados</span>
+                            {% endif %}
+                          {% endwith %}
+                        </div>
+
                         <div class="text-muted">
-                          {{ s.direccion }}{% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}{% if s.region %}, {{ s.region.codigo }}{% endif %}
+                          {{ s.direccion }}{% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}{% if s.region %} ({{ s.region.nombre }}){% endif %}
+                        </div>
+                        <div class="text-muted small mt-1">
                           {% if s.telefono %} · <i class="ri-phone-line"></i> {{ s.telefono }}{% endif %}
                           {% if s.email_contacto %} · <i class="ri-mail-line"></i> {{ s.email_contacto }}{% endif %}
                         </div>
+
                       </div>
+
                       <div class="text-nowrap">
                         {% if s.activo %}
                           <span class="badge rounded-pill bg-success-subtle text-success-emphasis">Activa</span>
@@ -425,50 +444,6 @@
   </div>
 </div>
 
-<!-- Modal: Editar cliente -->
-<div class="modal fade" id="modalEditarCliente" tabindex="-1" aria-labelledby="modalEditarClienteLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-
-      <!-- Header -->
-      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
-        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditarClienteLabel">
-          <i class="ri-pencil-line text-warning"></i>
-          <span class="fw-semibold">Editar cliente</span>
-        </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-      </div>
-
-      <!-- Form -->
-      <form id="formEditarCliente" method="post" novalidate>
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
-
-        <!-- Body -->
-        <div class="modal-body py-3">
-          <div class="mb-3">
-            <label for="editNombre" class="form-label small mb-1">Nombre</label>
-            <input name="nombre" id="editNombre" type="text" class="form-control" maxlength="100" required>
-          </div>
-
-          <div class="form-check form-switch">
-            <input class="form-check-input" type="checkbox" name="activo" id="editActivo">
-            <label class="form-check-label" for="editActivo">Activo</label>
-          </div>
-        </div>
-
-        <!-- Footer -->
-        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-          <button type="submit" class="btn btn-warning text-dark">
-            Guardar cambios
-          </button>
-        </div>
-      </form>
-
-    </div>
-  </div>
-</div>
 
 <!-- Modal: SUCURSAL -->
 <div class="modal fade" id="modalSucursales" tabindex="-1" aria-labelledby="modalSucursalesLabel" aria-hidden="true">
@@ -484,20 +459,31 @@
 
       <div class="modal-body">
         <div class="row g-4">
+          <!-- Columna: Form -->
           <div class="col-12 col-lg-4">
             <div class="card border-0 shadow-sm">
               <div class="card-body">
                 <h6 id="sucFormTitulo" class="mb-3">Agregar sucursal</h6>
+
                 <form id="formSucursal" method="post" novalidate>
                   {% csrf_token %}
                   <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
                   <input type="hidden" name="cliente_id" id="sucClienteId"/>
                   <input type="hidden" name="sucursal_id" id="sucId"/>
 
+                  <!-- CÓDIGO -->
+                  <div class="mb-2">
+                    <label for="sucCodigo" class="form-label small mb-1">Código</label>
+                    <input name="codigo" id="sucCodigo" type="text"
+                           class="form-control form-control-sm"
+                           placeholder="Ej: L123" required>
+                  </div>
+
                   <div class="mb-2">
                     <label for="sucNombre" class="form-label small mb-1">Nombre</label>
                     <input name="nombre" id="sucNombre" type="text" class="form-control form-control-sm" required>
                   </div>
+
                   <div class="mb-2">
                     <label for="sucDireccion" class="form-label small mb-1">Dirección</label>
                     <input name="direccion" id="sucDireccion" type="text" class="form-control form-control-sm" required>
@@ -510,6 +496,7 @@
                       {% for r in regiones %}<option value="{{ r.id }}">{{ r.nombre }}</option>{% endfor %}
                     </select>
                   </div>
+
                   <div class="mb-2">
                     <label for="sucComuna" class="form-label small mb-1">Comuna</label>
                     <select id="sucComuna" name="comuna" class="form-select form-select-sm">
@@ -517,6 +504,26 @@
                       {% for c in comunas %}<option value="{{ c.id }}" data-region="{{ c.region_id }}">{{ c.nombre }}</option>{% endfor %}
                     </select>
                   </div>
+
+                  <!-- TIPOS DE REPOSICIÓN -->
+                  <fieldset class="mb-2">
+                    <legend class="small mb-1">Tipos de reposición</legend>
+                    <div class="row g-2">
+                      {% for t in tipos_reposicion %}
+                        <div class="col-12 col-sm-6">
+                          <div class="form-check">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="tr{{ t.id }}"
+                                   name="tipos_reposicion"
+                                   value="{{ t.id }}">
+                            <label class="form-check-label small" for="tr{{ t.id }}">{{ t.nombre }}</label>
+                          </div>
+                        </div>
+                      {% endfor %}
+                    </div>
+                    <div class="form-text">Puedes seleccionar una o más opciones.</div>
+                  </fieldset>
 
                   <div class="row g-2">
                     <div class="col-12 col-md-6">
@@ -541,35 +548,68 @@
                     </button>
                   </div>
                 </form>
-              </div>              
+              </div>
             </div>
           </div>
+
+          <!-- Columna: Listado -->
           <div class="col-12 col-lg-8">
-           <div class="d-flex justify-content-end">
-            <button type="button" id="btnEditarSucursales" class="btn btn-warning btn-sm text-dark mb-2 me-2">
-              <i class="ri-pencil-line"></i>
-            </button>
-           </div>
+            <div class="d-flex justify-content-end">
+              <button type="button" id="btnEditarSucursales" class="btn btn-warning btn-sm text-dark mb-2 me-2" title="Ir a administración de sucursales">
+                <i class="ri-pencil-line"></i>
+              </button>
+            </div>
 
             <div id="sucListContainer" class="border rounded-3 p-3">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <small class="text-muted">Listado de sucursales</small>
               </div>
+
               <div id="sucListContent">
                 {% if sucursales %}
                   {% for s in sucursales %}
-                  <div class="card border-0 shadow-sm mb-3" data-id="{{ s.id }}">
+                  <div class="card border-0 shadow-sm mb-3"
+                      data-id="{{ s.id }}"
+                      data-codigo="{{ s.codigo }}"
+                      data-nombre="{{ s.nombre }}"
+                      data-direccion="{{ s.direccion }}"
+                      data-telefono="{{ s.telefono|default:'' }}"
+                      data-email="{{ s.email_contacto|default:'' }}"
+                      data-region="{{ s.region_id|default:'' }}"
+                      data-comuna="{{ s.comuna_id|default:'' }}"
+                      data-activo="{% if s.activo %}1{% else %}0{% endif %}"
+                      {% with trs=s.tipos_reposicion.all %}
+                        data-tipos="{% for t in trs %}{{ t.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+                      {% endwith %}>
                     <div class="card-body d-flex justify-content-between align-items-start">
                       <div class="me-3 flex-grow-1">
-                        <div class="fw-semibold">{{ s.nombre }}</div>
+                        <div class="d-flex align-items-center gap-2">
+                          <span class="fw-semibold">{{ s.nombre }}</span>
+                          <span class="badge bg-secondary-subtle text-secondary-emphasis border small">Código: {{ s.codigo }}</span>
+                        </div>
+
                         <div class="text-muted">
                           {{ s.direccion }}{% if s.comuna %}, {{ s.comuna.nombre }}{% endif %}{% if s.region %} ({{ s.region.nombre }}){% endif %}
                         </div>
-                        <div class="text-muted small">
+
+                        <div class="mt-1">
+                          {% with trs=s.tipos_reposicion.all %}
+                            {% if trs %}
+                              {% for t in trs %}
+                                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border small">{{ t.nombre }}</span>
+                              {% endfor %}
+                            {% else %}
+                              <span class="text-muted small">Sin tipos asignados</span>
+                            {% endif %}
+                          {% endwith %}
+                        </div>
+
+                        <div class="text-muted small mt-1">
                           {% if s.telefono %}{{ s.telefono }}{% endif %}
                           {% if s.telefono and s.email_contacto %} · {% endif %}
                           {% if s.email_contacto %}{{ s.email_contacto }}{% endif %}
                         </div>
+
                         <div class="mt-1">
                           {% if s.activo %}
                             <span class="badge rounded-pill bg-success-subtle text-success-emphasis small">
@@ -581,6 +621,19 @@
                             </span>
                           {% endif %}
                         </div>
+                      </div>
+
+                      <!-- Acciones (opcional) -->
+                      <div class="ms-2">
+                        <button class="btn btn-sm btn-outline-secondary js-edit-suc" title="Editar">
+                          <i class="ri-edit-line"></i>
+                        </button>
+                        <form id="del-suc-{{ s.id }}" class="d-inline js-eliminar-sucursal-form" method="post" action="{% url 'sucursal_eliminar' s.id %}">
+                          {% csrf_token %}
+                          <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar">
+                            <i class="ri-delete-bin-line"></i>
+                          </button>
+                        </form>
                       </div>
                     </div>
                   </div>
@@ -602,6 +655,44 @@
   </div>
 </div>
 
+<!-- Modal: Editar cliente (sin cambios de lógica) -->
+<div class="modal fade" id="modalEditarCliente" tabindex="-1" aria-labelledby="modalEditarClienteLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalEditarClienteLabel">
+          <i class="ri-pencil-line text-warning"></i>
+          <span class="fw-semibold">Editar cliente</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <form id="formEditarCliente" method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
+
+        <div class="modal-body py-3">
+          <div class="mb-3">
+            <label for="editNombre" class="form-label small mb-1">Nombre</label>
+            <input name="nombre" id="editNombre" type="text" class="form-control" maxlength="100" required>
+          </div>
+
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="activo" id="editActivo">
+            <label class="form-check-label" for="editActivo">Activo</label>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning text-dark">
+            Guardar cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
 
 <!-- =====================================================
   CONFIRMACIONES Y JS
@@ -879,7 +970,48 @@ document.addEventListener("DOMContentLoaded", function () {
     window.location.href = url;
   });
 });
+
+sucListContent?.addEventListener("click", function(e){
+  const editBtn = e.target.closest(".js-edit-suc");
+  if (!editBtn || !sucForm) return;
+
+  const card = editBtn.closest(".card[data-id]");
+  if (!card) return;
+
+  sucForm.action = editBtn.dataset.editUrl || sucForm.action;
+  sucId.value = card.dataset.id || "";
+  sucNombre.value = card.dataset.nombre || "";
+  sucDireccion.value = card.dataset.direccion || "";
+  sucTelefono.value = card.dataset.telefono || "";
+  sucEmail.value = card.dataset.email || "";
+  sucActivo.checked = (card.dataset.activo === "1");
+
+  // 🔹 Nuevo: Código
+  if (document.getElementById("sucCodigo")) {
+    document.getElementById("sucCodigo").value = card.dataset.codigo || "";
+  }
+
+  // 🔹 Nuevo: Región/Comuna
+  if (sucRegion && sucComuna) {
+    sucRegion.value = (card.dataset.region || "").toString();
+    filtrarComunasPorRegion();
+    sucComuna.value = (card.dataset.comuna || "").toString();
+  }
+
+  // 🔹 Nuevo: Tipos de reposición
+  if (card.dataset.tipos) {
+    const ids = card.dataset.tipos.split(",");
+    document.querySelectorAll('#formSucursal input[name="tipos_reposicion"]').forEach(cb => {
+      cb.checked = ids.includes(cb.value);
+    });
+  }
+
+  sucFormTitulo.textContent = "Editar sucursal";
+  sucSubmit.textContent = "Guardar cambios";
+  sucCancelar.hidden = false;
+});
 </script>
+
 
 
 {% endblock %}

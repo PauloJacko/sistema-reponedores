@@ -1,0 +1,1477 @@
+{% extends "core/base.html" %}
+{% load static l10n humanize %}
+
+{% block title %}Pedidos — COCALÁN{% endblock %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-shopping-bag-3-line fs-5"></i>
+    <span class="fs-5">Pedidos</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-user-line me-1"></i> {{ request.user.username }}
+      <span class="mx-2">·</span>
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-dark" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<style>
+#modalCrearPedido input[type="checkbox"][name$="-DELETE"] { display: none !important; }
+
+.estado-pill{
+  display:inline-flex; align-items:center; gap:.5rem;
+  padding:.25rem .5rem; border-radius:999px; font-size:.85rem;
+  background: var(--bs-light); border:1px solid var(--bs-border-color);
+}
+.estado-pill .dot{ width:.55rem; height:.55rem; border-radius:50%; display:inline-block; }
+.pill-primary .dot{ background: var(--bs-primary); }  
+.pill-warning .dot{ background: var(--bs-warning); }   
+.pill-success .dot{ background: var(--bs-success); }   
+.pill-danger  .dot{ background: var(--bs-danger); }    
+.pill-info    .dot{ background: var(--bs-info); }      
+
+.truncate-1{
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+@media (max-width: 576px){
+  .truncate-1{ max-width: 180px; }
+}
+
+.kpi-card{
+  border: 1px solid var(--bs-border-color);
+  border-radius: 1rem;
+  transition: transform .15s ease, box-shadow .15s ease;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--bs-white), var(--bs-light));
+}
+.kpi-card::before{
+  content:"";
+  position:absolute; inset:0 0 0 auto; /* fallback */
+}
+.kpi-card:hover{ transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.08); }
+
+.kpi-card .card-body{ padding: 1.25rem 1.25rem; }            /* más respiro */
+.kpi-card .icon-wrap{
+  width: 3.25rem; height: 3.25rem; border-radius: .9rem;
+  display:flex; align-items:center; justify-content:center;
+  background: var(--kpi-bg, var(--bs-secondary-bg));
+  border: 1px solid var(--bs-border-color);
+  flex: 0 0 auto;
+}
+.kpi-card .icon-wrap i{ font-size: 1.6rem; color: var(--kpi-fg, var(--bs-body-color)); }
+
+.kpi-card .kpi-label{ font-size: .85rem; color: var(--bs-secondary-color); margin-bottom: .15rem; }
+.kpi-card .kpi-value{ 
+  font-weight: 700; 
+  line-height: 1;
+  font-size: clamp(1.6rem, 1.2rem + 1.2vw, 2.2rem); 
+}
+.kpi-card .kpi-sub{ font-size: .8rem; color: var(--bs-secondary-color); }
+
+/* Borde lateral de color (más visible) */
+.kpi-card{ border-left-width: .5rem; border-left-style: solid; }
+
+/* Paletas por estado */
+.kpi-recepcion{
+  --kpi-bg: var(--bs-primary-bg-subtle);
+  --kpi-fg: var(--bs-primary);
+  border-left-color: var(--bs-primary);
+}
+.kpi-preparacion{
+  --kpi-bg: var(--bs-warning-bg-subtle);
+  --kpi-fg: var(--bs-warning);
+  border-left-color: var(--bs-warning);
+}
+.kpi-enruta{
+  --kpi-bg: var(--bs-info-bg-subtle);
+  --kpi-fg: var(--bs-info);
+  border-left-color: var(--bs-info);
+}
+.kpi-finalizados{
+  --kpi-bg: var(--bs-success-bg-subtle);
+  --kpi-fg: var(--bs-success);
+  border-left-color: var(--bs-success);
+}
+
+/* Opcional: más padding en pantallas grandes */
+@media (min-width: 992px){
+  .kpi-card .card-body{ padding: 1.5rem 1.5rem; }
+  .kpi-card .icon-wrap{ width: 3.5rem; height: 3.5rem; }
+}
+
+.btn-filter:hover { background-color:#d6aa65!important; color:#fff!important; box-shadow:0 4px 10px rgba(0,0,0,.12)!important; }
+.btn-filter:focus, .btn-filter.show, .show > .btn-filter {
+  background-color:#e7bf7e!important; color:#1f2937!important; box-shadow:0 4px 10px rgba(0,0,0,.12)!important;
+}
+
+.dropdown-menu .dropdown-item {
+  padding: .4rem .75rem;
+  border-radius: 6px;
+}
+.dropdown-menu .dropdown-item:hover {
+  background-color: #f8f9fa;
+}
+.dropdown-menu .dropdown-item.active {
+  background-color: #fff5e7ff;
+  color: #1f2937;
+  font-weight: 500;
+}
+.dropdown-header {
+  font-size: .7rem;
+  letter-spacing: .05em;
+}
+
+.table td, .table th {
+  vertical-align: middle;
+}
+.text-truncate {
+  max-width: 100%;
+}
+
+/* Pills uniformes */
+.estado-pill {
+  display: inline-block;
+  min-width: 80px;       /* ancho fijo */
+  text-align: center;
+  font-size: .75rem;
+  padding: .35rem .5rem;
+  border-radius: 999px;
+  font-weight: 500;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+/* Efecto cuadrado y limpio */
+@media (min-width: 992px) {
+  .table tbody tr > * {
+    border-top: 1px solid rgba(0, 0, 0, .05);
+  }
+}
+
+  .estado-pill-btn { cursor: pointer; background: transparent; }
+  .estado-pill { border-radius: 999px; }
+  .dropdown-menu .dropdown-item.active {
+    font-weight: 600;
+  }
+
+  #clienteDropdown .dropdown-menu {
+    width: 100%;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  #buscadorCliente {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .cliente-opcion { text-align: left; }
+
+</style>
+
+<!-- MENSAJES -->
+<div id="messages">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- Encabezado + CTA -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h5 mb-0">Gestión de Pedidos</h1>
+    <div class="text-muted small">Panel de control y seguimiento de pedidos</div>
+  </div>
+</div>
+
+<!-- Resumen de estados: 4 paneles (versión destacada) -->
+<div class="row g-3 mb-4">
+  <!-- Recepción -->
+  <div class="col-12 col-sm-6 col-lg-3">
+    <a
+      href="?estado=recepcion{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}"
+      class="text-decoration-none">
+      <div class="card kpi-card kpi-recepcion h-100 shadow-sm">
+        <div class="card-body d-flex align-items-center gap-3">
+          <div class="icon-wrap">
+            <i class="ri-inbox-archive-line"></i>
+          </div>
+          <div class="flex-grow-1">
+            <div class="kpi-label">Recepción</div>
+            <div class="kpi-value">{{ kpi_recepcion|default:0 }}</div>
+            <div class="kpi-sub">Recibido / Factura</div>
+          </div>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <!-- Preparación -->
+  <div class="col-12 col-sm-6 col-lg-3">
+    <a
+      href="?estado=preparacion{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}"
+      class="text-decoration-none">
+      <div class="card kpi-card kpi-preparacion h-100 shadow-sm">
+        <div class="card-body d-flex align-items-center gap-3">
+          <div class="icon-wrap">
+            <i class="ri-tools-line"></i>
+          </div>
+          <div class="flex-grow-1">
+            <div class="kpi-label">Preparación</div>
+            <div class="kpi-value">{{ kpi_preparacion|default:0 }}</div>
+            <div class="kpi-sub">Armado</div>
+          </div>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <!-- En ruta -->
+  <div class="col-12 col-sm-6 col-lg-3">
+    <a
+      href="?estado=en_ruta{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}"
+      class="text-decoration-none">
+      <div class="card kpi-card kpi-enruta h-100 shadow-sm">
+        <div class="card-body d-flex align-items-center gap-3">
+          <div class="icon-wrap">
+            <i class="ri-truck-line"></i>
+          </div>
+          <div class="flex-grow-1">
+            <div class="kpi-label">En ruta</div>
+            <div class="kpi-value">{{ kpi_en_ruta|default:0 }}</div>
+            <div class="kpi-sub">Despacho en curso</div>
+          </div>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <!-- Finalizados -->
+  <div class="col-12 col-sm-6 col-lg-3">
+    <a
+      href="?estado=finalizados{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}"
+      class="text-decoration-none">
+      <div class="card kpi-card kpi-finalizados h-100 shadow-sm">
+        <div class="card-body d-flex align-items-center gap-3">
+          <div class="icon-wrap">
+            <i class="ri-checkbox-circle-line"></i>
+          </div>
+          <div class="flex-grow-1">
+            <div class="kpi-label">Finalizados</div>
+            <div class="kpi-value">{{ kpi_finalizados|default:0 }}</div>
+            <div class="kpi-sub">Entregado / Cancelado</div>
+          </div>
+        </div>
+      </div>
+    </a>
+  </div>
+</div>
+
+<!-- Filtros -->
+<div class="mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <form method="get" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+      <!-- Mantener estado cuando se filtra por q/fechas -->
+      <input type="hidden" name="estado" value="{{ request.GET.estado }}">
+
+      <!-- Buscador -->
+      <div class="input-group input-group-sm shadow-sm rounded-pill overflow-hidden" style="max-width:360px;">
+        <span class="input-group-text border-0 bg-body">
+          <i class="ri-search-line text-secondary"></i>
+        </span>
+        <input
+          type="search"
+          name="q"
+          value="{{ request.GET.q }}"
+          class="form-control border-0"
+          placeholder="Buscar por número o cliente…"
+          style="box-shadow:none;">
+      </div>
+
+      <!-- Dropdown de estado (versión minimalista solo con Bootstrap) -->
+      <div class="dropdown">
+        <button
+          class="btn btn-sm btn-light border shadow-sm dropdown-toggle px-3 py-1"
+          data-bs-toggle="dropdown"
+          type="button"
+          style="border-radius: 10px; font-size: .85rem;">
+          {% with e=request.GET.estado %}
+            {{ e|default:"Todos los estados"|title }}
+          {% endwith %}
+        </button>
+
+        <ul
+          class="dropdown-menu dropdown-menu-end border-0 shadow-sm"
+          style="font-size: .85rem; border-radius: 10px; min-width: 220px;">
+          <li class="dropdown-header text-muted text-uppercase small px-3 pt-2">Vistas agrupadas</li>
+          <li>
+            <a
+              class="dropdown-item{% if not request.GET.estado %} active{% endif %}"
+              href="?{% if request.GET.q %}q={{ request.GET.q }}&{% endif %}{% if request.GET.desde %}desde={{ request.GET.desde }}&{% endif %}{% if request.GET.hasta %}hasta={{ request.GET.hasta }}{% endif %}">
+              Todos los estados
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'recepcion' or request.GET.estado == 'factura' %} active{% endif %}"
+              href="?estado=recepcion{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Recepción (Recibido/Factura)
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'preparacion' or request.GET.estado == 'armado' %} active{% endif %}"
+              href="?estado=preparacion{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Preparación (Armado)
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'en_ruta' %} active{% endif %}"
+              href="?estado=en_ruta{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              En ruta
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'finalizados' or request.GET.estado == 'entregado' or request.GET.estado == 'cancelado' %} active{% endif %}"
+              href="?estado=finalizados{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Finalizados (Entregado/Cancelado)
+            </a>
+          </li>
+
+          <li><hr class="dropdown-divider"></li>
+          <li class="dropdown-header text-muted text-uppercase small px-3 pt-1">Estados individuales</li>
+
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'recibido' %} active{% endif %}"
+              href="?estado=recibido{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Recibido
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'factura' %} active{% endif %}"
+              href="?estado=factura{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Factura
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'armado' %} active{% endif %}"
+              href="?estado=armado{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Armado
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'en_ruta' %} active{% endif %}"
+              href="?estado=en_ruta{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              En ruta
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'entregado' %} active{% endif %}"
+              href="?estado=entregado{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Entregado
+            </a>
+          </li>
+          <li>
+            <a
+              class="dropdown-item{% if request.GET.estado == 'cancelado' %} active{% endif %}"
+              href="?estado=cancelado{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Cancelado
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Fechas -->
+      <div class="d-flex align-items-center gap-2">
+        <input
+          type="date"
+          name="desde"
+          class="form-control form-control-sm shadow-sm border-0"
+          value="{{ request.GET.desde }}"
+          aria-label="Desde"
+          style="border-radius:8px;">
+        <span class="text-muted small">–</span>
+        <input
+          type="date"
+          name="hasta"
+          class="form-control form-control-sm shadow-sm border-0"
+          value="{{ request.GET.hasta }}"
+          aria-label="Hasta"
+          style="border-radius:8px;">
+      </div>
+
+      <!-- Botones: juntos, después de los campos -->
+      <div class="d-flex align-items-center gap-2">
+        <!-- Botón aplicar (con estilo de filtro) -->
+        <button
+          type="submit"
+          class="btn btn-sm d-flex align-items-center justify-content-center rounded-circle"
+          title="Aplicar filtros"
+          style="background-color:#e7bf7e; color:#1f2937; width:32px; height:32px; transition:background-color .2s ease, color .2s ease, box-shadow .2s ease; box-shadow:0 2px 6px rgba(0,0,0,.08); border:none;">
+          <i class="ri-filter-3-line fs-5"></i>
+        </button>
+
+        <!-- Botón limpiar -->
+        <a
+          href="{% url 'pedidos' %}"
+          class="btn btn-sm btn-outline-secondary rounded-pill px-3 shadow-sm">
+          <i class="ri-refresh-line me-1"></i>
+          Limpiar
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Tabla -->
+<div class="card-header bg-white border-0 mb-2">
+  <div class="d-flex align-items-center justify-content-between w-100">
+    <div>
+      <div class="fw-semibold mt-3">Todos los pedidos</div>
+      <div class="text-muted small mb-2">Gestión completa de todos los pedidos</div>
+    </div>
+    <button
+      class="btn d-inline-flex align-items-center justify-content-center rounded-circle shadow-sm mt-1 mt-md-0"
+      data-bs-toggle="modal" data-bs-target="#modalCrearPedido"
+      style="background-color:#e7bf7e; color:#282a42; width:36px; height:36px;">
+      <i class="ri-add-line fs-5"></i>
+    </button>
+  </div>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-sm align-middle mb-0 table-hover">
+    <colgroup>
+      <col style="width:10ch;">   <!-- N° Pedido -->
+      <col style="width:28%;">    <!-- Cliente -->
+      <col style="width:25ch;">   <!-- Estado -->
+      <col style="width:10ch;">   <!-- Fecha -->
+      <col style="width:12ch;">   <!-- Monto -->
+      <col style="width:8ch;">    <!-- Acciones -->
+    </colgroup>
+
+    <thead class="table-light position-sticky top-0" style="z-index:1;">
+      <tr class="text-nowrap small">
+        <th class="fw-semibold">N° Pedido</th>
+        <th class="fw-semibold">Cliente</th>
+        <th class="fw-semibold text-center d-none d-md-table-cell">Estado</th>
+        <th class="fw-semibold d-none d-sm-table-cell">Fecha</th>
+        <th class="fw-semibold text-end">Monto</th>
+        <th class="fw-semibold text-center">Acciones</th>
+      </tr>
+    </thead>
+
+    <tbody class="small">
+      {% for p in pedidos %}
+        {% with estado=p.estado|lower %}
+        <tr class="border-top">
+          <td class="fw-semibold text-nowrap">#{{ p.numero }}</td>
+
+          <!-- Cliente -->
+          <td class="text-truncate">
+            <div class="fw-medium text-truncate">{{ p.cliente.nombre }}</div>
+            <div class="text-muted text-truncate" style="font-size:.8rem;">
+              {% with total=p.items.count %}
+                {% for it in p.items.all|slice:":2" %}
+                  <span class="me-2 text-truncate d-inline-block" style="max-width:16rem;">
+                    {{ it.producto.nombre|truncatechars:26 }}
+                    <span class="text-nowrap"> · {{ it.cantidad }}</span>
+                  </span>
+                {% endfor %}
+                {% if total > 2 %}
+                  <span class="badge text-bg-light align-middle">+{{ total|add:"-2" }} más</span>
+                {% endif %}
+              {% endwith %}
+            </div>
+          </td>
+
+          <!-- Estado con dropdown inline -->
+          <td class="text-center d-none d-md-table-cell">
+            <div class="dropdown d-inline">
+              <button class="btn p-0 border-0 estado-pill-btn" data-bs-toggle="dropdown" aria-expanded="false">
+                <span class="estado-pill badge {{ p.estado_badge_class }}">{{ p.get_estado_display }}</span>
+                <i class="ri-arrow-down-s-line align-middle ms-1 small text-muted"></i>
+              </button>
+
+              <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                {# Opción: encabezado #}
+                <li class="dropdown-header">Cambiar estado</li>
+
+                {# Iteramos estados permitidos, incluyendo el actual #}
+                {% for value, label in p.allowed_states %}
+                  <li>
+                    <form method="post" action="{% url 'pedido_cambiar_estado' p.id %}" class="px-2 py-1">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <input type="hidden" name="estado" value="{{ value }}">
+                      <button type="submit" class="dropdown-item d-flex align-items-center gap-2{% if value == p.estado %} active{% endif %}">
+                        {# Icono por estado #}
+                        {% if value == 'entregado' %}
+                          <i class="ri-check-double-line text-success"></i>
+                        {% elif value == 'cancelado' %}
+                          <i class="ri-close-circle-line text-danger"></i>
+                        {% elif value == 'en_ruta' %}
+                          <i class="ri-truck-line text-info"></i>
+                        {% elif value == 'armado' %}
+                          <i class="ri-tools-line text-warning"></i>
+                        {% elif value == 'factura' %}
+                          <i class="ri-file-list-3-line text-primary"></i>
+                        {% else %}
+                          <i class="ri-inbox-archive-line text-primary"></i>
+                        {% endif %}
+                        <span>{{ label }}</span>
+                      </button>
+                    </form>
+                  </li>
+                {% empty %}
+                  <li><span class="dropdown-item-text text-muted">Sin transiciones</span></li>
+                {% endfor %}
+              </ul>
+            </div>
+          </td>
+
+          <!-- Fecha -->
+          <td class="text-nowrap d-none d-sm-table-cell text-muted">{{ p.fecha_creado|date:"d/m/Y H:i" }}</td>
+
+          <!-- Monto -->
+          <td class="text-end font-monospace fw-semibold">${{ p.monto|floatformat:0|intcomma }}</td>
+
+          <!-- Acciones -->
+          <td class="text-center">
+            <div class="dropdown">
+              <button class="btn btn-sm btn-light border-0 p-0" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="ri-more-2-fill small text-secondary"></i>
+              </button>
+
+              <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
+                <li>
+                  <a href="#"
+                    class="dropdown-item d-flex align-items-center gap-2 btn-ver-pedido"
+                    data-bs-toggle="modal" data-bs-target="#modalVerPedido"
+                    data-url="{% url 'pedido_detalle_modal' p.id %}">
+                    <i class="ri-eye-line text-secondary"></i>
+                    <span>Ver</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="#"
+                    class="dropdown-item d-flex align-items-center gap-2 btn-editar-pedido"
+                    data-bs-toggle="modal" data-bs-target="#modalEditarPedido"
+                    data-url="{% url 'pedido_editar_modal' p.id %}">
+                    <i class="ri-edit-line text-secondary"></i>
+                    <span>Editar</span>
+                  </a>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                  <form method="post" action="{% url 'pedido_eliminar' p.id %}" class="form-eliminar-pedido">
+                    {% csrf_token %}
+                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
+                      <i class="ri-delete-bin-line"></i>
+                      <span>Eliminar</span>
+                    </button>
+                  </form>
+                </li>
+              </ul>
+            </div>
+          </td>
+        </tr>
+        {% endwith %}
+      {% empty %}
+        <tr>
+          <td colspan="6" class="text-center py-4 text-muted">No hay pedidos que coincidan con el filtro.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page_obj %}
+  <div class="card-footer bg-white border-0 mt-3">
+    <nav aria-label="Paginación">
+      <ul class="pagination pagination-sm justify-content-center mb-0" style="font-size: .85rem;">
+        
+        {% if page_obj.has_previous %}
+          <li class="page-item">
+            <a class="page-link rounded-pill px-3"
+               href="?page=1{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.estado %}&estado={{ request.GET.estado }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Primera
+            </a>
+          </li>
+          <li class="page-item">
+            <a class="page-link rounded-pill px-3"
+               href="?page={{ page_obj.previous_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.estado %}&estado={{ request.GET.estado }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Anterior
+            </a>
+          </li>
+        {% else %}
+          <li class="page-item disabled">
+            <span class="page-link rounded-pill px-3">Primera</span>
+          </li>
+          <li class="page-item disabled">
+            <span class="page-link rounded-pill px-3">Anterior</span>
+          </li>
+        {% endif %}
+
+        <li class="page-item active">
+          <span class="page-link rounded-pill px-3 border-0"
+                style="background-color:#e7bf7e; color:#1f2937;">
+            {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+          </span>
+        </li>
+
+        {% if page_obj.has_next %}
+          <li class="page-item">
+            <a class="page-link rounded-pill px-3"
+               href="?page={{ page_obj.next_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.estado %}&estado={{ request.GET.estado }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Siguiente
+            </a>
+          </li>
+          <li class="page-item">
+            <a class="page-link rounded-pill px-3"
+               href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% if request.GET.estado %}&estado={{ request.GET.estado }}{% endif %}{% if request.GET.desde %}&desde={{ request.GET.desde }}{% endif %}{% if request.GET.hasta %}&hasta={{ request.GET.hasta }}{% endif %}">
+              Última
+            </a>
+          </li>
+        {% else %}
+          <li class="page-item disabled">
+            <span class="page-link rounded-pill px-3">Siguiente</span>
+          </li>
+          <li class="page-item disabled">
+            <span class="page-link rounded-pill px-3">Última</span>
+          </li>
+        {% endif %}
+      </ul>
+    </nav>
+  </div>
+{% endif %}
+
+<!-- Modal: Crear Pedido (con productos) -->
+<div class="modal fade" id="modalCrearPedido" tabindex="-1" aria-labelledby="modalCrearPedidoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-body-tertiary border-0 rounded-top-4">
+        <h5 class="modal-title d-flex align-items-center gap-2" id="modalCrearPedidoLabel">
+          <i class="ri-add-line text-primary"></i> Nuevo pedido
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <form method="post" action="{% url 'pedido_crear' %}" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="row g-2 mb-2">
+
+          <!-- Cliente con buscador dentro del dropdown -->
+          <div class="col-md-6">
+            <label class="form-label small">Cliente</label>
+            <div class="dropdown w-100" id="clienteDropdown">
+              <button
+                class="btn w-100 text-start d-flex justify-content-between align-items-center border form-select-custom"
+                type="button"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                id="clienteDropdownBtn"
+              >
+                <span id="clienteSeleccionado" class="text-truncate flex-grow-1">Seleccionar cliente...</span>
+                <i class="ri-arrow-down-s-line ms-2"></i>
+              </button>
+
+              <ul class="dropdown-menu w-100 shadow-sm p-2" style="max-height:300px; overflow:auto;">
+                <li class="mb-2">
+                  <input
+                    id="buscadorCliente"
+                    type="text"
+                    class="form-control form-control-sm"
+                    placeholder="Buscar cliente..."
+                    autocomplete="off"
+                  >
+                </li>
+                <li><hr class="dropdown-divider"></li>
+
+                {% for c in form_crear.fields.cliente.queryset %}
+                  <li>
+                    <button
+                      type="button"
+                      class="dropdown-item text-truncate cliente-opcion"
+                      data-id="{{ c.id }}"
+                      title="{{ c.nombre }}"
+                    >
+                      {{ c.nombre }}
+                    </button>
+                  </li>
+                {% empty %}
+                  <li>
+                    <span class="dropdown-item-text text-muted small">Sin clientes disponibles</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            </div>
+            <!-- Campo real oculto -->
+            <input type="hidden" name="cliente" id="id_cliente_hidden">
+          </div>
+
+            <!-- Estado -->
+            <div class="col-md-3">
+              <label class="form-label small">Estado</label>
+              {{ form_crear.estado }}
+            </div>
+
+            <!-- Notas -->
+            <div class="col-12">
+              <label class="form-label small">Notas</label>
+              {{ form_crear.notas }}
+            </div>
+
+            <!-- Adjuntos múltiples -->
+            <div class="col-12 mt-2">
+              <label for="id_adjuntos" class="form-label small">Adjuntos (Orden de compra, etc.)</label>
+              <input type="file" name="adjuntos" id="id_adjuntos"
+                     class="form-control" multiple
+                     accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.tif,.tiff,.bmp,.heic,.heif">
+              <div class="form-text">Puedes seleccionar varios archivos.</div>
+            </div>
+          </div>
+
+          <hr class="my-2">
+
+          <!-- Productos -->
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="mb-0">Productos</h6>
+            <button id="add-item" type="button" class="btn btn-sm btn-outline-primary">
+              <i class="ri-add-line"></i> Agregar producto
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead class="table-light">
+                <tr class="text-nowrap">
+                  <th style="width:40%">Producto</th>
+                  <th style="width:15%">Unidad</th>
+                  <th style="width:15%">Cantidad</th>
+                  <th style="width:15%">Precio unit.</th>
+                  <th style="width:15%">Subtotal</th>
+                  <th style="width:5%"></th>
+                </tr>
+              </thead>
+              <tbody id="items-tbody">
+                {{ formset_crear.management_form }}
+                {% for f in formset_crear %}
+                  <tr class="item-row">
+                    <td>{{ f.producto }}</td>
+                    <td class="item-unidad text-muted small">—</td>
+                    <td>{{ f.cantidad }}</td>
+                    <td>{{ f.precio_unitario }}</td>
+                    <td class="item-subtotal text-muted small">—</td>
+                    <td>
+                      <button type="button" class="btn btn-sm btn-link text-danger remove-item" title="Quitar">
+                        <i class="ri-close-circle-line"></i>
+                      </button>
+                    </td>
+                    {{ f.id }} {{ f.DELETE }}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          <script id="productos-data" type="application/json">{{ productos_json|safe }}</script>
+        </div>
+
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-dark">Crear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Ver Pedido (se carga por AJAX) -->
+<div class="modal fade" id="modalVerPedido" tabindex="-1" aria-labelledby="modalVerPedidoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content" id="modalVerPedidoContent">
+      <div class="p-5 text-center text-muted">Cargando…</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Editar Pedido (AJAX) -->
+<div class="modal fade" id="modalEditarPedido" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content" id="modalEditarPedidoContent">
+      <div class="p-5 text-center text-muted">Cargando…</div>
+    </div>
+  </div>
+</div>
+
+<!-- 1) Mensajes + Modal CREAR (formset con renumeración) -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // --- Mensajes ---
+  document.querySelectorAll('#messages .alert').forEach(function (a) {
+    setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
+  });
+
+  // --- Tooltips delegados (evita el tooltip nativo y funciona en elementos futuros) ---
+  // Usa data-bs-title en lugar de title. Container en body para que no quede "pegado".
+  const delegatedTooltips = new bootstrap.Tooltip(document.body, {
+    selector: '[data-bs-toggle="tooltip"]',
+    container: 'body'
+  });
+
+  // --- Formset (CREAR) ---
+  const tbody = document.getElementById("items-tbody");
+  const addBtn = document.getElementById("add-item");
+  const totalForms = document.querySelector('input[name="items-TOTAL_FORMS"]');
+  // 👇 Debe coincidir con el <script id="productos-data"> del modal CREAR
+  const productosDataEl = document.getElementById("productos-data");
+
+  if (!tbody || !addBtn || !totalForms || !productosDataEl) return;
+
+  const PRODUCTOS = JSON.parse(productosDataEl.textContent || "[]");
+  const P_MAP = {}; PRODUCTOS.forEach(p => { P_MAP[p.id] = p; });
+
+  const template = (() => {
+    const first = tbody.querySelector("tr.item-row");
+    return first ? first.cloneNode(true) : null;
+  })();
+
+  // ---- Utilidades robustas de número/localización ----
+  function numberFromLocalized(value){
+    let s = (value ?? "").toString().trim();
+    if (!s) return 0;
+    const hasComma = s.includes(",");
+    const hasDot   = s.includes(".");
+    if (hasComma && hasDot){
+      s = s.replace(/\./g, "").replace(",", ".");
+    } else if (hasComma){
+      s = s.replace(",", ".");
+    }
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+  function sanitizeIntInput(input){
+    const n = Math.round(numberFromLocalized(input.value));
+    input.value = n > 0 ? String(n) : "";
+  }
+
+  function renumerar() {
+    const rows = tbody.querySelectorAll("tr.item-row");
+    rows.forEach((row, idx) => {
+      row.querySelectorAll("input, select, textarea").forEach(el => {
+        if (el.name) el.name = el.name.replace(/items-\d+-/g, `items-${idx}-`);
+        if (el.id)   el.id   = el.id.replace(/id_items-\d+-/g, `id_items-${idx}-`);
+      });
+    });
+    totalForms.value = rows.length;  
+  }
+
+  function resetRow(row){
+    row.querySelectorAll("input").forEach(i => { if (i.type !== "hidden") i.value = ""; });
+    row.querySelectorAll("select").forEach(s => { s.selectedIndex = 0; });
+    const u = row.querySelector(".item-unidad");    if (u) u.textContent = "—";
+    const st = row.querySelector(".item-subtotal"); if (st) st.textContent = "—";
+    const del = row.querySelector('input[type="checkbox"][name$="-DELETE"]'); if (del) del.checked = false;
+  }
+
+  // Dispone tooltips de Bootstrap en un nodo (si existieran)
+  function disposeTooltipsIn(root){
+    root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+      const tip = bootstrap.Tooltip.getInstance(el);
+      if (tip) {
+        try { tip.hide(); } catch(_) {}
+        tip.dispose();
+      }
+    });
+  }
+
+  function ensureTooltipAttrs(el){
+    // Si por alguna razón vino con title, lo migramos a data-bs-title y quitamos title (evita tooltip nativo)
+    if (el.hasAttribute('title')) {
+      el.setAttribute('data-bs-title', el.getAttribute('title') || '');
+      el.removeAttribute('title');
+    }
+    if (!el.hasAttribute('data-bs-toggle')) {
+      el.setAttribute('data-bs-toggle', 'tooltip');
+    }
+    // Si el tooltip ya estaba creado, actualiza el contenido
+    const inst = bootstrap.Tooltip.getInstance(el);
+    if (inst) { inst.setContent({ '.tooltip-inner': el.getAttribute('data-bs-title') || '' }); }
+  }
+
+  function addRow(){
+    let row;
+    if (template) { row = template.cloneNode(true); resetRow(row); }
+    else {
+      row = document.createElement("tr");
+      row.className = "item-row";
+      row.innerHTML = `
+        <td><select name="items-__idx__-producto" class="form-select"></select></td>
+        <td class="item-unidad text-muted small">—</td>
+        <td><input name="items-__idx__-cantidad" type="number" min="1" step="1" class="form-control"></td>
+        <td><input name="items-__idx__-precio_unitario" type="number" min="0" step="1" class="form-control"></td>
+        <td class="item-subtotal text-muted small">—</td>
+        <td>
+          <button type="button" class="btn btn-sm btn-link text-danger remove-item"
+                  data-bs-toggle="tooltip" data-bs-title="Quitar">
+            <i class="ri-close-circle-line"></i>
+          </button>
+        </td>
+      `;
+    }
+    // Asegura attrs de tooltip en el botón de quitar de la fila agregada
+    row.querySelectorAll('.remove-item').forEach(ensureTooltipAttrs);
+
+    tbody.appendChild(row);
+    renumerar();
+  }
+
+  function removeRow(btn){
+    const row = btn.closest("tr.item-row");
+    if (!row) return;
+    // Oculta y libera cualquier tooltip de Bootstrap en la fila
+    disposeTooltipsIn(row);
+    // Quita la fila
+    row.remove();
+    renumerar();
+  }
+
+  function updateUnidadYPrecio(row){
+    const sel = row.querySelector('select[name$="-producto"]');
+    const unidadCell  = row.querySelector(".item-unidad");
+    const precioInput = row.querySelector('input[name$="-precio_unitario"]');
+    const prodId = parseInt(sel?.value || "0", 10);
+    const p = P_MAP[prodId];
+
+    if (p){
+      const unidadTxt = p["unidad__nombre"]
+        ? `${p["unidad__nombre"]}${p["unidad__cantidad"] ? " (x"+p["unidad__cantidad"]+")" : ""}`
+        : "—";
+      if (unidadCell) unidadCell.textContent = unidadTxt;
+
+      if (precioInput && numberFromLocalized(precioInput.value) === 0){
+        const pu = Number(p.precio || 0);
+        precioInput.value = Math.round(pu);
+      }
+    } else {
+      if (unidadCell) unidadCell.textContent = "—";
+    }
+    updateSubtotal(row);
+  }
+
+  function updateSubtotal(row){
+    const qtyInput = row.querySelector('input[name$="-cantidad"]');
+    const puInput  = row.querySelector('input[name$="-precio_unitario"]');
+    if (qtyInput) sanitizeIntInput(qtyInput);
+    if (puInput)  sanitizeIntInput(puInput);
+
+    const qty = numberFromLocalized(qtyInput?.value);
+    const pu  = numberFromLocalized(puInput?.value);
+    const st  = Math.round((isNaN(qty*pu) ? 0 : qty*pu));
+
+    const cell = row.querySelector(".item-subtotal");
+    if (cell) cell.textContent = st ? st.toLocaleString('es-CL', { maximumFractionDigits: 0 }) : "—";
+  }
+
+  function initExistingRows(){
+    tbody.querySelectorAll("tr.item-row").forEach(row => {
+      const precio = row.querySelector('input[name$="-precio_unitario"]');
+      const qty    = row.querySelector('input[name$="-cantidad"]');
+      if (precio) sanitizeIntInput(precio);
+      if (qty)    sanitizeIntInput(qty);
+      updateUnidadYPrecio(row);
+
+      // 🔒 Migrar cualquier title residual -> data-bs-title y asegurar data-bs-toggle
+      row.querySelectorAll('.remove-item').forEach(ensureTooltipAttrs);
+    });
+  }
+
+  // Listeners
+  tbody.addEventListener("change", function(e){
+    if (e.target.matches('select[name$="-producto"]')) {
+      updateUnidadYPrecio(e.target.closest("tr.item-row"));
+    }
+  });
+  tbody.addEventListener("input", function(e){
+    if (e.target.matches('input[name$="-cantidad"]') || e.target.matches('input[name$="-precio_unitario"]')) {
+      sanitizeIntInput(e.target);
+      updateSubtotal(e.target.closest("tr.item-row"));
+    }
+  });
+  tbody.addEventListener("click", function(e){
+    const btn = e.target.closest(".remove-item");
+    if (btn) removeRow(btn);
+  });
+  addBtn.addEventListener("click", addRow);
+
+  // Inicializa filas ya renderizadas
+  initExistingRows();
+});
+</script>
+
+<!-- 2) Modal VER (carga por AJAX) -->
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  const modalEl = document.getElementById("modalVerPedido");
+  const modalContent = document.getElementById("modalVerPedidoContent");
+  if (!modalEl || !modalContent) return;
+
+  document.body.addEventListener("click", async function(e){
+    const btn = e.target.closest(".btn-ver-pedido");
+    if (!btn) return;
+    const url = btn.getAttribute("data-url");
+    if (!url) return;
+
+    modalContent.innerHTML = '<div class="p-5 text-center text-muted">Cargando…</div>';
+    try {
+      const resp = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" }});
+      if (!resp.ok) throw new Error("Error al cargar");
+      modalContent.innerHTML = await resp.text();
+    } catch (err) {
+      modalContent.innerHTML = '<div class="p-5 text-center text-danger">No se pudo cargar el pedido.</div>';
+    }
+  });
+
+  modalEl.addEventListener('hidden.bs.modal', () => {
+    modalContent.innerHTML = '<div class="p-5 text-center text-muted">Cargando…</div>';
+  });
+});
+</script>
+
+<!-- 3) Modal EDITAR (carga + submit AJAX, con inicialización tras inyectar HTML) -->
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  const modalEl = document.getElementById("modalEditarPedido");
+  const modalContent = document.getElementById("modalEditarPedidoContent");
+  if (!modalEl || !modalContent) return;
+
+  // ---- Inicializador del modal EDITAR (se ejecuta después de inyectar el HTML) ----
+  function initEditarPedido(){
+    const tbody  = modalEl.querySelector("#edit-items-tbody");
+    const addBtn = modalEl.querySelector("#edit-add-item");
+
+    const totalFormsEl   = modalEl.querySelector('input[name="items-TOTAL_FORMS"]');
+    const productosDataEl = modalEl.querySelector("#productos-data-edit");
+    if (!tbody || !totalFormsEl || !productosDataEl) return;
+
+    const PRODUCTOS = JSON.parse(productosDataEl.textContent || "[]");
+    const P_MAP = {}; PRODUCTOS.forEach(p => { P_MAP[p.id] = p; });
+
+    // ---- Utilidades robustas de número/localización ----
+    function numberFromLocalized(value){
+      let s = (value ?? "").toString().trim();
+      if (!s) return 0;
+      const hasComma = s.includes(",");
+      const hasDot   = s.includes(".");
+      if (hasComma && hasDot){
+        s = s.replace(/\./g, "").replace(",", ".");
+      } else if (hasComma){
+        s = s.replace(",", ".");
+      }
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : n;
+    }
+    function sanitizeIntInput(input){
+      const n = Math.round(numberFromLocalized(input.value));
+      input.value = n > 0 ? String(n) : "";
+    }
+
+    function nextIndex() {
+      return parseInt(totalFormsEl.value || "0", 10);
+    }
+
+    function buildNewRow(idx) {
+      const tr = document.createElement("tr");
+      tr.className = "item-row";
+      tr.innerHTML = `
+        <td>
+          <select name="items-${idx}-producto" id="id_items-${idx}-producto" class="form-select"></select>
+        </td>
+        <td class="item-unidad text-muted small">—</td>
+        <td>
+          <input name="items-${idx}-cantidad" id="id_items-${idx}-cantidad" type="number" min="1" step="1" class="form-control">
+        </td>
+        <td>
+          <input name="items-${idx}-precio_unitario" id="id_items-${idx}-precio_unitario" type="number" min="0" step="1" class="form-control">
+        </td>
+        <td class="item-subtotal text-muted small">—</td>
+        <td>
+          <button type="button" class="btn btn-sm btn-link text-danger remove-item" title="Quitar">
+            <i class="ri-close-circle-line"></i>
+          </button>
+        </td>
+        <input type="hidden"  name="items-${idx}-id"     id="id_items-${idx}-id">
+        <input type="checkbox" name="items-${idx}-DELETE" id="id_items-${idx}-DELETE" style="display:none">
+      `;
+
+      const sel = tr.querySelector(`#id_items-${idx}-producto`);
+      sel.appendChild(new Option("— Selecciona —", ""));
+      PRODUCTOS.forEach(p => {
+        const txt = `${p.nombre}${p.sku ? " ("+p.sku+")" : ""}`;
+        sel.appendChild(new Option(txt, p.id));
+      });
+
+      return tr;
+    }
+
+    function addRow(){
+      const idx = nextIndex();
+      const tr = buildNewRow(idx);
+      tbody.appendChild(tr);
+      totalFormsEl.value = idx + 1;
+    }
+
+    function indexFromRow(row){
+      const anyNamed = row.querySelector('[name^="items-"][name*="-"]');
+      if (!anyNamed || !anyNamed.name) return null;
+      const m = anyNamed.name.match(/^items-(\d+)-/);
+      return m ? m[1] : null;
+    }
+
+    function ensureDeleteInputsForRow(row){
+      const idx = indexFromRow(row);
+      if (idx === null) return;
+
+      const form = modalEl.querySelector("#formEditarPedido");
+      const delName = `items-${idx}-DELETE`;
+      const idName  = `items-${idx}-id`;
+
+      // Marcar el checkbox original si existe
+      const delChk = row.querySelector(`input[name="${delName}"]`);
+      if (delChk){
+        delChk.checked = true;
+        delChk.setAttribute('checked','checked');
+        delChk.disabled = false;
+      }
+
+      // Asegurar espejo DELETE en el <form>
+      if (!form.querySelector(`input[type="hidden"][name="${delName}"]`)){
+        const mirror = document.createElement('input');
+        mirror.type  = 'hidden';
+        mirror.name  = delName;
+        mirror.value = 'on';
+        form.appendChild(mirror);
+      }
+
+      // Asegurar id del item en el <form> (por si el hidden original no viaja)
+      const idHidden = row.querySelector(`input[name="${idName}"]`);
+      if (idHidden && idHidden.value && !form.querySelector(`input[type="hidden"][name="${idName}"]`)){
+        const idMirror = document.createElement('input');
+        idMirror.type  = 'hidden';
+        idMirror.name  = idName;
+        idMirror.value = idHidden.value;
+        form.appendChild(idMirror);
+      }
+
+      // Deshabilitar todos los inputs de la fila excepto id y DELETE
+      row.querySelectorAll("input, select, textarea").forEach(el => {
+        const keep = el.name === delName || el.name === idName;
+        if (!keep) el.disabled = true;
+      });
+    }
+
+    function removeRow(btn){
+      const row = btn.closest("tr.item-row");
+      if (!row) return;
+
+      const idHidden = row.querySelector('input[name$="-id"]');
+      if (idHidden && idHidden.value){
+        // EXISTENTE: marcar para borrar y ocultar
+        ensureDeleteInputsForRow(row);
+        row.classList.add('d-none');
+      } else {
+        // NUEVA: quitar del DOM; si era la última recién creada, decrementar TOTAL_FORMS
+        const currentTotal = parseInt(totalFormsEl.value || "0", 10);
+        const lastIdx = currentTotal - 1;
+        const isLast = !!row.querySelector(`#id_items-${lastIdx}-producto`);
+        row.remove();
+        if (isLast) totalFormsEl.value = Math.max(0, lastIdx);
+      }
+    }
+
+    function updateUnidadYPrecio(row){
+      const sel = row.querySelector('select[name$="-producto"]');
+      const unidadCell  = row.querySelector(".item-unidad");
+      const precioInput = row.querySelector('input[name$="-precio_unitario"]');
+      const prodId = parseInt(sel?.value || "0", 10);
+      const p = P_MAP[prodId];
+
+      if (p){
+        const unidadTxt = p["unidad__nombre"]
+          ? `${p["unidad__nombre"]}${p["unidad__cantidad"] ? " (x"+p["unidad__cantidad"]+")" : ""}`
+          : "—";
+        if (unidadCell) unidadCell.textContent = unidadTxt;
+
+        if (precioInput && numberFromLocalized(precioInput.value) === 0){
+          const pu = Number(p.precio || 0);
+          precioInput.value = Math.round(pu);
+        }
+      } else {
+        if (unidadCell) unidadCell.textContent = "—";
+      }
+      updateSubtotal(row);
+    }
+
+    function updateSubtotal(row){
+      const qtyInput = row.querySelector('input[name$="-cantidad"]');
+      const puInput  = row.querySelector('input[name$="-precio_unitario"]');
+      if (qtyInput) sanitizeIntInput(qtyInput);
+      if (puInput)  sanitizeIntInput(puInput);
+
+      const qty = numberFromLocalized(qtyInput?.value);
+      const pu  = numberFromLocalized(puInput?.value);
+      const st  = Math.round((isNaN(qty*pu) ? 0 : qty*pu));
+
+      const cell = row.querySelector(".item-subtotal");
+      if (cell) cell.textContent = st ? st.toLocaleString('es-CL', { maximumFractionDigits: 0 }) : "—";
+    }
+
+    function initExistingRows(){
+      tbody.querySelectorAll("tr.item-row").forEach(row => {
+        const precio = row.querySelector('input[name$="-precio_unitario"]');
+        const qty    = row.querySelector('input[name$="-cantidad"]');
+        if (precio) sanitizeIntInput(precio);
+        if (qty)    sanitizeIntInput(qty);
+        updateUnidadYPrecio(row);
+      });
+    }
+
+    // ---- Listeners en el modal EDITAR ----
+    tbody.addEventListener("change", function(e){
+      if (e.target.matches('select[name$="-producto"]')) {
+        updateUnidadYPrecio(e.target.closest("tr.item-row"));
+      }
+    });
+    tbody.addEventListener("input", function(e){
+      if (e.target.matches('input[name$="-cantidad"]') || e.target.matches('input[name$="-precio_unitario"]')) {
+        sanitizeIntInput(e.target);
+        updateSubtotal(e.target.closest("tr.item-row"));
+      }
+    });
+    tbody.addEventListener("click", function(e){
+      if (e.target.closest(".remove-item")) removeRow(e.target.closest(".remove-item"));
+    });
+    if (addBtn) addBtn.addEventListener("click", addRow);
+
+    // Inicializa filas existentes
+    initExistingRows();
+
+    // ---- BLINDAJE FINAL: antes de enviar, asegurar payload de deletes ----
+    modalEl.addEventListener("submit", function(ev){
+      const form = ev.target.closest("#formEditarPedido");
+      if (!form) return;
+
+      // para cada fila oculta (marcada a borrar), garantizamos DELETE e id en el form
+      tbody.querySelectorAll("tr.item-row.d-none").forEach(row => {
+        ensureDeleteInputsForRow(row);
+      });
+    }, { once: false });
+  }
+
+  // ---- Cargar HTML del modal EDITAR y luego inicializar ----
+  document.body.addEventListener("click", async function(e){
+    const btn = e.target.closest(".btn-editar-pedido");
+    if (!btn) return;
+    const url = btn.getAttribute("data-url");
+    if (!url) return;
+
+    modalContent.innerHTML = '<div class="p-5 text-center text-muted">Cargando…</div>';
+    try {
+      const resp = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" }});
+      if (!resp.ok) throw new Error("Error al cargar");
+      modalContent.innerHTML = await resp.text();
+
+      // Inicializar el modal tras inyectar el HTML
+      initEditarPedido();
+
+    } catch (err) {
+      modalContent.innerHTML = '<div class="p-5 text-center text-danger">No se pudo cargar el formulario de edición.</div>';
+    }
+  });
+
+  // ---- Submit del form del modal EDITAR ----
+  modalEl.addEventListener("submit", async function(e){
+    const form = e.target.closest("#formEditarPedido");
+    if (!form) return;
+    e.preventDefault();
+
+    const url = form.action;
+    const fd  = new FormData(form);
+
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        body: fd
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        bootstrap.Modal.getInstance(modalEl)?.hide();
+        location.reload();
+      } else {
+        modalContent.innerHTML = data.html
+          ? data.html
+          : '<div class="p-5 text-center text-danger">'+ (data.message || 'Error al guardar.') +'</div>';
+        // Re-inicializa si re-renderizamos con errores
+        initEditarPedido();
+      }
+    } catch (err) {
+      modalContent.innerHTML = '<div class="p-5 text-center text-danger">No se pudo guardar.</div>';
+    }
+  });
+
+  modalEl.addEventListener('hidden.bs.modal', () => {
+    modalContent.innerHTML = '<div class="p-5 text-center text-muted">Cargando…</div>';
+  });
+});
+</script>
+
+<!-- Alertify eliminación -->
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  // Interceptar todos los formularios de eliminar pedido
+  document.querySelectorAll(".form-eliminar-pedido").forEach(form => {
+    form.addEventListener("submit", function(e) {
+      e.preventDefault(); // Evita el envío inmediato
+
+      alertify.confirm(
+        'Eliminar pedido',
+        '¿Estás seguro de eliminar el pedido?',
+        function() {
+          form.submit(); // Si confirma, envía el formulario
+        },
+        function() {
+          alertify.error('Operación cancelada');
+        }
+      ).set({
+        labels: { ok: 'Sí, eliminar', cancel: 'Cancelar' },
+        transition: 'fade',
+        closable: false
+      });
+    });
+  });
+});
+</script>
+
+<!-- BUSCADOR EN MODAL CREAR -->
+
+<!-- Script: buscador dentro del dropdown -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const dropdown = document.getElementById("clienteDropdown");
+  if (!dropdown) return;
+
+  const btn = dropdown.querySelector("#clienteDropdownBtn");
+  const label = dropdown.querySelector("#clienteSeleccionado");
+  const hidden = document.getElementById("id_cliente_hidden");
+  const buscador = dropdown.querySelector("#buscadorCliente");
+  const opciones = dropdown.querySelectorAll(".cliente-opcion");
+
+  // Filtrar en vivo dentro del dropdown
+  buscador.addEventListener("input", function () {
+    const query = buscador.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    opciones.forEach(opt => {
+      const texto = opt.textContent.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      opt.style.display = texto.includes(query) ? "" : "none";
+    });
+  });
+
+  // Selección de cliente
+  opciones.forEach(opt => {
+    opt.addEventListener("click", () => {
+      const id = opt.dataset.id;
+      const nombre = opt.textContent.trim();
+      label.textContent = nombre;
+      hidden.value = id;
+    });
+  });
+
+  // Al abrir el dropdown, enfocar buscador
+  dropdown.addEventListener("shown.bs.dropdown", () => {
+    buscador.focus();
+    buscador.value = "";
+    opciones.forEach(opt => opt.style.display = "");
+  });
+});
+</script>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // El modal de editar suele tener id="modalEditarPedido"
+  const modalEl = document.getElementById("modalEditarPedido");
+  if (!modalEl) return;
+
+  const initEditClienteDropdown = () => {
+    const wrap = modalEl.querySelector("#clienteDropdownEdit");
+    if (!wrap) return;
+
+    const btn      = wrap.querySelector("#clienteDropdownBtnEdit");
+    const label    = wrap.querySelector("#clienteSeleccionadoEdit");
+    const hidden   = modalEl.querySelector("#id_cliente_hidden_edit");
+    const buscador = wrap.querySelector("#buscadorClienteEdit");
+    const opciones = wrap.querySelectorAll(".cliente-opcion-edit");
+
+    if (!btn || !label || !hidden || !buscador || !opciones.length) return;
+
+    const norm = s => (s || "").toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    // Filtrado en vivo
+    buscador.addEventListener("input", function () {
+      const q = norm(buscador.value);
+      opciones.forEach(opt => {
+        const t = norm(opt.textContent);
+        opt.style.display = t.includes(q) ? "" : "none";
+      });
+    });
+
+    // Selección
+    opciones.forEach(opt => {
+      opt.addEventListener("click", () => {
+        const id = opt.dataset.id;
+        const nombre = opt.textContent.trim();
+        hidden.value = id;
+        label.textContent = nombre;
+        opciones.forEach(o => o.classList.remove("active"));
+        opt.classList.add("active");
+      });
+    });
+
+    // Al abrir el dropdown -> limpiar filtro y enfocar buscador
+    wrap.addEventListener("shown.bs.dropdown", () => {
+      buscador.value = "";
+      opciones.forEach(opt => opt.style.display = "");
+      buscador.focus();
+    });
+  };
+
+  // Si el modal se carga por AJAX, espera a que se muestre para bindear
+  modalEl.addEventListener("shown.bs.modal", initEditClienteDropdown, { once: true });
+});
+</script>
+{% endblock %}
