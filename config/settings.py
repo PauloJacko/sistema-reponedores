@@ -67,10 +67,10 @@ FORMAT_MODULE_PATH = "core.formats"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.mysql",
-        "NAME": "cocalan",      # nombre exacto de tu base local en XAMPP
-        "USER": "root",         # usuario por defecto de XAMPP
-        "PASSWORD": "",         # sin contraseña
-        "HOST": "127.0.0.1",    # con XAMPP funciona mejor 127.0.0.1 que localhost
+        "NAME": "cocalan",      
+        "USER": "root",         
+        "PASSWORD": "",         
+        "HOST": "127.0.0.1",    
         "PORT": "3306",
         "OPTIONS": {
             "charset": "utf8mb4",
@@ -81,8 +81,8 @@ DATABASES = {
 
 # Autenticación por email + defaults de login/logout
 AUTHENTICATION_BACKENDS = [
-    "core.backends.EmailBackend",                 # tu backend por email
-    "django.contrib.auth.backends.ModelBackend",  # respaldo por username
+    "core.backends.EmailBackend",                 
+    "django.contrib.auth.backends.ModelBackend",  
 ]
 
 LOGIN_URL = "login"
