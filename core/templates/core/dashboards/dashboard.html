@@ -1,8 +1,7 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static humanize %}
 {% block title %}Dashboard — COCALÁN{% endblock %}
 
-{# Topbar específica del Dashboard #}
 {% block topbar %}
 <div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
   <div class="d-flex align-items-center gap-2">
@@ -25,270 +24,194 @@
 {% block content %}
 
 <style>
-  /* Logout hover acorde */
-  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+  /* ===== Dashboard: usa mejor el espacio (sin scroll, visual potente) ===== */
+  .dashboard-wrap{
+    --gap: 1rem;
+    --pad: 1rem;
+    --radius: 1rem;
+    --maxw: 1400px; /* Más ancho útil para que nada se sienta comprimido */
+  }
+  .container-fluid.dashboard-wrap{ max-width: var(--maxw); }
+  .row.g-packed{ --bs-gutter-x: var(--gap); --bs-gutter-y: var(--gap); }
 
-  /* KPIs: tarjeta limpia con acento sutil */
-  .kpi-card { border:0; box-shadow:0 2px 10px rgba(0,0,0,.06); }
-  .kpi-title { color:#6b7280; } /* gris medio */
-  .kpi-value { font-weight:700; }
+  .card{ border:0; border-radius:var(--radius); box-shadow:0 8px 26px rgba(0,0,0,.06); }
+  .card-header{ border:0; background:#fff; padding:.8rem 1rem .5rem; }
+  .card-body{ padding: var(--pad); }
 
-  /* Encabezados de tablas */
-  .card .card-header { border:0; background:#fff; }
-  .table thead th { color:#676b7b; }
+  .kpi-title{ color:#6b7280; font-size:.9rem; }
+  .kpi-value{ font-weight:800; line-height:1; }
+  .fs-kpi{ font-size:2rem; }   /* más grande para “llenar” */
+  .h6{ font-size: 1.05rem; }
+  .small, small{ font-size: .85rem; }
+  .accent-dot{ width:7px; height:7px; background:#e7bf7e; border-radius:20%; display:inline-block; }
+  .empty-muted{ color:#6b7280; }
+  #logout-btn:hover{ border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
 
-  /* Badges/empty states */
-  .empty-muted { color:#6b7280; }
+  /* ===== Alturas pensadas para 1 pantalla =====
+     - KPI row + separaciones ~ 22–26vh
+     - Gráfica principal ~ 42–48vh
+     - Columna derecha apilada: 2 x ~ 22–26vh
+  */
+  .chart-wrap{ min-height: 260px; }
 
-  /* Botones "próximamente" */
-  .btn-ghost { border:1px solid #d1d5db; color:#6b7280; background:transparent; }
-  .btn-ghost:disabled { opacity:.8; }
+  /* Ventas: protagonista */
+  canvas.chart-lg{ height: clamp(320px, 46vh, 520px) !important; }
 
-  /* Acentos dorados reutilizables */
-  .accent-dot { width:8px; height:8px; background:#e7bf7e; border-radius:20%; display:inline-block; }
+  /* Pie + Top clientes: dos bloques que juntos no superan el viewport */
+  canvas.chart-half{ height: clamp(220px, 24vh, 360px) !important; }
+
+  /* Ajustes cuando el alto de pantalla es bajo */
+  @media (max-height: 768px){
+    canvas.chart-lg{ height: clamp(280px, 42vh, 440px) !important; }
+    canvas.chart-half{ height: clamp(200px, 22vh, 320px) !important; }
+  }
+
+/* === PIE cuadrado y nítido === */
+.pie-box{
+  position: relative;
+  width: 100%;
+  max-height: 200px;         /* puedes subir a 480px si quieres más presencia */
+}
+.pie-box::before{
+  content: "";
+  display: block;
+  padding-top: 100%;         /* 1:1 exacto */
+}
+/* El canvas ocupa el cuadrado exacto sin “estirarse” por CSS */
+.pie-box > canvas{
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 </style>
 
-<div class="container-fluid">
+<div class="container-fluid dashboard-wrap">
 
-  {# Mensajes (opcional). Si no usas mensajes aquí, puedes quitar todo este bloque #}
-  {% if messages %}
-    <div id="messages" class="mb-3">
-      {% for message in messages %}
-        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
-          {{ message }}
-          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+  <!-- ===== KPIs (presencia sin ocupar de más) ===== -->
+  <div class="row g-packed mb-2 row-cols-2 row-cols-md-4">
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="kpi-title mb-1 d-flex align-items-center gap-1">
+            <span class="accent-dot"></span><i class="ri-calendar-2-line"></i><span>Pedidos x año</span>
+          </div>
+          <div class="d-flex align-items-baseline justify-content-between">
+            <div class="fs-kpi kpi-value">{{ kpi_pedidos_anio }}</div>
+            <div class="text-muted text-end">
+              <div class="small">Monto anual</div>
+              <div class="fw-semibold">${{ kpi_monto_anio|floatformat:0|intcomma }}</div>
+            </div>
+          </div>
         </div>
-      {% endfor %}
+      </div>
     </div>
-    <script>
-      document.addEventListener("DOMContentLoaded", function () {
-        document.querySelectorAll('#messages .alert').forEach(function (a) {
-          setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
-        });
-      });
-    </script>
-  {% endif %}
 
-  <!-- KPIs -->
-  <div class="row g-3 mb-4 row-cols-2 row-cols-md-3 row-cols-lg-5 mt-5">
     <div class="col">
-      <div class="card kpi-card h-100">
-        <div class="card-body text-center">
-          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
-            <span class="accent-dot"></span><i class="ri-archive-2-line"></i><span>Productos</span>
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="kpi-title mb-1 d-flex align-items-center gap-1">
+            <span class="accent-dot"></span><i class="ri-progress-3-line"></i><span>Pedidos en proceso</span>
           </div>
-          <div class="fs-4 kpi-value">{{ kpis.productos }}</div>
+          <div class="d-flex align-items-baseline justify-content-between">
+            <div class="fs-kpi kpi-value">{{ kpi_en_proceso }}</div>
+            <div class="text-muted text-end">
+              <div class="small">Monto en proceso</div>
+              <div class="fw-semibold">${{ kpi_en_proceso_monto|floatformat:0|intcomma }}</div>
+            </div>
+          </div>
+          <div class="small text-muted mt-1">No entregados ni cancelados</div>
         </div>
       </div>
     </div>
+
     <div class="col">
-      <div class="card kpi-card h-100">
-        <div class="card-body text-center">
-          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
-            <span class="accent-dot"></span><i class="ri-user-3-line"></i><span>Clientes</span>
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="kpi-title mb-1 d-flex align-items-center gap-1">
+            <span class="accent-dot"></span><i class="ri-truck-line"></i><span>Entregados hoy</span>
           </div>
-          <div class="fs-4 kpi-value">{{ kpis.clientes }}</div>
+          <div class="d-flex align-items-baseline justify-content-between">
+            <div class="fs-kpi kpi-value">{{ kpi_entregados_hoy }}</div>
+            <div class="text-muted text-end">
+              <div class="small">Monto entregado</div>
+              <div class="fw-semibold">${{ kpi_entregados_hoy_monto|floatformat:0|intcomma }}</div>
+            </div>
+          </div>
+          <div class="small text-muted mt-1">Hoy: {{ today|date:"d/m/Y" }}</div>
         </div>
       </div>
     </div>
+
     <div class="col">
-      <div class="card kpi-card h-100">
-        <div class="card-body text-center">
-          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
-            <span class="accent-dot"></span><i class="ri-store-2-line"></i><span>Sucursales</span>
+      <div class="card h-100">
+        <div class="card-body d-flex align-items-center justify-content-center text-muted">
+          <div class="text-center">
+            <div class="small">—</div>
+            <div class="small">Próximamente</div>
           </div>
-          <div class="fs-4 kpi-value">{{ kpis.sucursales }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col">
-      <div class="card kpi-card h-100">
-        <div class="card-body text-center">
-          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
-            <span class="accent-dot"></span><i class="ri-refresh-line"></i><span>Reposiciones</span>
-          </div>
-          <div class="fs-4 kpi-value">{{ kpis.repos }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col">
-      <div class="card kpi-card h-100">
-        <div class="card-body text-center">
-          <div class="small kpi-title mb-1 d-flex align-items-center justify-content-center gap-1">
-            <span class="accent-dot"></span><i class="ri-team-line"></i><span>Usuarios</span>
-          </div>
-          <div class="fs-4 kpi-value">{{ kpis.usuarios }}</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Grillas -->
-  <div class="row g-4">
-    <!-- Reposiciones recientes -->
+  <!-- ===== Gráficos: 7 / 5 (derecha apilada) ===== -->
+  <div class="row g-packed">
+    <!-- Ventas mensuales (protagónico, ancho) -->
     <div class="col-12 col-xl-7">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-header d-flex align-items-center justify-content-between pt-3 pb-0">
+      <div class="card h-100">
+        <div class="card-header pt-2 pb-0 d-flex align-items-center justify-content-between">
           <h2 class="h6 m-0 d-flex align-items-center gap-2">
-            <i class="ri-time-line text-secondary"></i> Reposiciones recientes
+            <i class="ri-bar-chart-2-line text-secondary"></i> Ventas mensuales
           </h2>
         </div>
         <div class="card-body">
-          {% if repos_recientes %}
-            <div class="table-responsive">
-              <table class="table table-sm table-striped table-hover align-middle mb-0">
-                <thead class="table-light">
-                  <tr class="text-nowrap">
-                    <th>Fecha</th>
-                    <th>Cliente</th>
-                    <th>Sucursal</th>
-                    <th>Reponedor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for r in repos_recientes %}
-                  <tr>
-                    <td class="text-nowrap">{{ r.fecha|date:"d/m/Y" }}</td>
-                    <td class="text-truncate" style="max-width: 180px;">{{ r.cliente.nombre }}</td>
-                    <td class="text-truncate" style="max-width: 160px;">{{ r.sucursal.nombre }}</td>
-                    <td class="text-truncate" style="max-width: 160px;">{{ r.reponedor.nombre }}</td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          {% else %}
-            <div class="empty-muted d-flex align-items-center gap-2">
-              <i class="ri-information-line"></i> Sin reposiciones recientes.
-            </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- Stock bajo -->
-    <div class="col-12 col-xl-5">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-header pt-3 pb-0">
-          <h2 class="h6 m-0 d-flex align-items-center gap-2">
-            <i class="ri-alert-line text-secondary"></i> Stock bajo
-          </h2>
-        </div>
-        <div class="card-body">
-          {% if low_stock %}
-            <div class="table-responsive">
-              <table class="table table-sm table-striped table-hover align-middle mb-0">
-                <thead class="table-light">
-                  <tr class="text-nowrap">
-                    <th>Producto</th>
-                    <th class="text-center">Stock</th>
-                    <th class="text-center">Mín.</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for p in low_stock %}
-                  <tr>
-                    <td class="text-truncate" style="max-width: 220px;">{{ p.nombre }}</td>
-                    <td class="text-center">{{ p.stock }}</td>
-                    <td class="text-center">{{ p.stock_minimo }}</td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          {% else %}
-            <div class="empty-muted d-flex align-items-center gap-2">
-              <i class="ri-checkbox-circle-line"></i> No hay productos bajo mínimo.
-            </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- Clientes recientes -->
-    <div class="col-12">
-      <div class="card border-0 shadow-sm">
-        <div class="card-header pt-3 pb-0">
-          <h2 class="h6 m-0 d-flex align-items-center gap-2">
-            <i class="ri-user-smile-line text-secondary"></i> Clientes recientes
-          </h2>
-        </div>
-        <div class="card-body">
-          {% if clientes_recientes %}
-            <div class="table-responsive">
-              <table class="table table-sm table-striped table-hover align-middle mb-0">
-                <thead class="table-light">
-                  <tr class="text-nowrap">
-                    <th>Nombre</th>
-                    <th>RUT</th>
-                    <th>Correo</th>
-                    <th>Teléfono</th>
-                    <th>Comuna</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for c in clientes_recientes %}
-                  <tr>
-                    <td class="text-truncate" style="max-width: 220px;">{{ c.nombre }}</td>
-                    <td class="text-nowrap">{{ c.rut }}</td>
-                    <td class="text-truncate" style="max-width: 220px;">{{ c.correo|default:"—" }}</td>
-                    <td class="text-nowrap">{{ c.telefono|default:"—" }}</td>
-                    <td class="text-truncate" style="max-width: 180px;">{{ c.comuna.nombre|default:"—" }}</td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          {% else %}
-            <div class="empty-muted d-flex align-items-center gap-2">
-              <i class="ri-information-line"></i> Sin clientes recientes.
-            </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Accesos rápidos -->
-  <div class="row g-3 mt-4 row-cols-1 row-cols-md-2 row-cols-xl-4">
-    <div class="col">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-body">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <i class="ri-settings-3-line text-secondary"></i>
-            <h3 class="h6 m-0">Django Admin</h3>
+          <div class="chart-wrap">
+            <canvas id="chartMeses" class="chart-lg"></canvas>
           </div>
-          <p class="text-muted small mb-3">Gestión completa del sitio, permisos y modelos.</p>
-          <span class="btn btn-sm btn-ghost" aria-disabled="true" disabled>Próximamente</span>
-          {# <a class="btn btn-sm btn-primary" href="{% url 'admin:index' %}">Abrir</a> #}
         </div>
       </div>
     </div>
 
-    <div class="col">
-      <div class="card border-0 shadow-sm h-100">
+    <!-- Columna derecha apilada: TOP productos + TOP clientes -->
+    <div class="col-12 col-xl-5 d-flex flex-column gap-3">
+      <!-- TOP productos (torta) -->
+      <div class="card flex-fill">
+        <div class="card-header pt-2 pb-0">
+          <h2 class="h6 m-0 d-flex align-items-center gap-2">
+            <i class="ri-pie-chart-2-line text-secondary"></i> TOP productos (año)
+          </h2>
+        </div>
         <div class="card-body">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <i class="ri-bar-chart-2-line text-secondary"></i>
-            <h3 class="h6 m-0">Reportes</h3>
-          </div>
-          <p class="text-muted small mb-3">Indicadores operativos y ventas.</p>
-          <span class="btn btn-sm btn-ghost" aria-disabled="true" disabled>Próximamente</span>
+          {% if chart_top_prod_labels %}
+            <div class="chart-wrap pie-box">
+              <canvas id="chartTopProd"></canvas>
+            </div>
+          {% else %}
+            <div class="empty-muted d-flex align-items-center gap-2">
+              <i class="ri-information-line"></i> Aún no hay ventas en el año.
+            </div>
+          {% endif %}
         </div>
       </div>
-    </div>
 
-    <div class="col d-none d-xl-block">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-body d-flex align-items-center justify-content-center text-muted">
-          <span class="small">—</span>
+      <!-- TOP clientes (barras horizontales) -->
+      <div class="card flex-fill">
+        <div class="card-header pt-2 pb-0">
+          <h2 class="h6 m-0 d-flex align-items-center gap-2">
+            <i class="ri-user-star-line text-secondary"></i> TOP clientes (pedidos)
+          </h2>
         </div>
-      </div>
-    </div>
-    <div class="col d-none d-xl-block">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-body d-flex align-items-center justify-content-center text-muted">
-          <span class="small">—</span>
+        <div class="card-body">
+          {% if chart_top_cli_labels %}
+            <div class="chart-wrap">
+              <canvas id="chartTopCli" class="chart-half"></canvas>
+            </div>
+          {% else %}
+            <div class="empty-muted d-flex align-items-center gap-2">
+              <i class="ri-information-line"></i> No hay pedidos registrados en el año.
+            </div>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -296,37 +219,94 @@
 
 </div>
 
-<!-- CONFIRMACIÓN LOGOUT -->
+<!-- ==== Datos para JS ==== -->
+{{ chart_meses_labels|json_script:"data-meses-labels" }}
+{{ chart_meses_totales|json_script:"data-meses-totales" }}
+{{ chart_top_prod_labels|json_script:"data-topprod-labels" }}
+{{ chart_top_prod_values|json_script:"data-topprod-values" }}
+{{ chart_top_cli_labels|json_script:"data-topcli-labels" }}
+{{ chart_top_cli_values|json_script:"data-topcli-values" }}
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<!-- Render charts -->
 <script>
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!window.alertify) return;
-    alertify.defaults.transition = "zoom";
-    alertify.defaults.theme.ok = "btn btn-danger";
-    alertify.defaults.theme.cancel = "btn btn-outline-secondary";
-    alertify.defaults.glossary.ok = "Sí, salir";
-    alertify.defaults.glossary.cancel = "Cancelar";
+document.addEventListener("DOMContentLoaded", function () {
+  if (typeof Chart === "undefined") return;
 
-    const logoutBtn = document.getElementById("logout-btn");
-    if (!logoutBtn) return;
+  const getJSON = (id) => {
+    const el = document.getElementById(id);
+    return el ? JSON.parse(el.textContent || "[]") : [];
+  };
+  const fmtCLP = (v) => "$" + Intl.NumberFormat("es-CL").format(v);
 
-    logoutBtn.addEventListener("click", function (e) {
-      e.preventDefault();
-      const href = this.getAttribute("href");
-      alertify
-        .confirm(
-          `<div class="d-flex align-items-start gap-3">
-            <div>
-              <h6 class="mb-1">Cerrar sesión</h6>
-              <p class="mb-0 text-muted small">Estás a punto de salir de tu cuenta. ¿Deseas continuar?</p>
-            </div>
-          </div>`,
-          function(){ window.location.href = href; },
-          function(){}
-        )
-        .set("title","Confirmación")
-        .set("reverseButtons", true);
-    });
+  const mesesLabels   = getJSON("data-meses-labels");
+  const mesesTotals   = getJSON("data-meses-totales").map(Number);
+  const topProdLabels = getJSON("data-topprod-labels");
+  const topProdValues = getJSON("data-topprod-values");
+  const topCliLabels  = getJSON("data-topcli-labels");
+  const topCliValues  = getJSON("data-topcli-values");
+
+  // Ventas mensuales (principal)
+  new Chart(document.getElementById("chartMeses"), {
+    type: "bar",
+    data: { labels: mesesLabels, datasets: [{ data: mesesTotals, borderWidth:1, backgroundColor:"rgba(54,162,235,.35)", borderColor:"rgba(54,162,235,.9)"}]},
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      scales:{ y:{ beginAtZero:true, ticks:{ callback:(v)=>fmtCLP(v) }, suggestedMax: (mesesTotals.some(v => v>0))? undefined: 1 } },
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(ctx)=>fmtCLP(ctx.parsed.y||0) }}, title:{ display:false } }
+    }
   });
+
+  // Torta (leyenda a la derecha para no “comer” alto)
+  if (topProdLabels.length){
+    new Chart(document.getElementById("chartTopProd"), {
+      type: "pie",
+      data: {
+        labels: topProdLabels,
+        datasets: [{ data: topProdValues, borderWidth: 1 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,   // 👈 el contenedor ya es 1:1
+        layout: { padding: 6 },
+        plugins: {
+          legend: {
+            position: "right",
+            labels: { boxWidth: 10, usePointStyle: true }
+          }
+        }
+      }
+    });
+  }
+
+  // TOP clientes (enteros en eje)
+  if (topCliLabels.length){
+    const colors = [
+      "rgba(255, 99, 132, 0.6)","rgba(54, 162, 235, 0.6)","rgba(255, 206, 86, 0.6)",
+      "rgba(75, 192, 192, 0.6)","rgba(153, 102, 255, 0.6)","rgba(255, 159, 64, 0.6)",
+      "rgba(99, 255, 132, 0.6)","rgba(235, 54, 162, 0.6)","rgba(86, 206, 255, 0.6)",
+      "rgba(192, 75, 192, 0.6)"
+    ];
+    const bg = topCliLabels.map((_, i) => colors[i % colors.length]);
+    const bd = bg.map(c => c.replace("0.6","1"));
+
+    new Chart(document.getElementById("chartTopCli"), {
+      type:"bar",
+      data:{ labels: topCliLabels, datasets:[{ data: topCliValues, backgroundColor:bg, borderColor:bd, borderWidth:1 }]},
+      options:{
+        indexAxis:"y", responsive:true, maintainAspectRatio:false,
+        scales:{
+          x:{ beginAtZero:true, ticks:{ stepSize:1, callback:(v)=>Number.isInteger(v)? v: "" } }
+        },
+        plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(ctx)=> `${ctx.raw} pedidos` }}, title:{ display:false } }
+      }
+    });
+  }
+});
 </script>
 
 {% endblock %}
+
+

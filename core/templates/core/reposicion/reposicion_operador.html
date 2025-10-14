@@ -1,0 +1,1127 @@
+{% extends "core/base.html" %}
+{% load static humanize l10n %}
+
+{% block title %}Reposiciones — COCALÁN{% endblock %}
+
+{% block topbar %}
+<div class="app-topbar d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-3 shadow-sm">
+  <div class="d-flex align-items-center gap-2">
+    <i class="ri-refresh-line fs-5"></i>
+    <span class="fs-5">Reposiciones</span>
+    <span class="text-muted small d-none d-sm-inline">· {{ rol_label }}</span>
+  </div>
+  <div class="d-flex align-items-center gap-3 small">
+    <span class="text-dark-50 d-none d-sm-inline">
+      <i class="ri-mail-line me-1"></i> {{ request.user.email }}
+    </span>
+    <a href="{% url 'login' %}" id="logout-btn" class="btn btn-sm btn-outline-danger" title="Cerrar sesión">
+      <i class="ri-logout-box-r-line"></i> Salir
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Alertify (CSS + tema por defecto) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/alertify.min.css"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/themes/default.min.css"/>
+
+<style>
+  :root{
+    --bg: #f7f8fa; --fg: #222; --muted:#6b7280;
+    --card:#fff; --bd: rgba(0,0,0,.06);
+    --soft: 0 6px 18px rgba(16,24,40,.06);
+    --radius: 14px; --radius-sm: 10px; --tap: 44px;
+  }
+  body{ background: var(--bg); color: var(--fg); }
+  /* Cards / controles */
+  .card{ border:0; box-shadow: var(--soft); border-radius: var(--radius); overflow: hidden; }
+  .card .card-body{ padding: 14px; }
+  .form-label{ font-size:.9rem; color:var(--muted); margin-bottom:.35rem; }
+  .form-control, .form-select, .btn{ border-radius: var(--radius-sm); min-height: var(--tap); }
+  .btn{ font-weight:600; }
+  .btn-outline-secondary{ border-color:#d1d5db; color:#374151; }
+  .btn-outline-secondary:hover{ background:#f3f4f6; }
+  .btn-warning.text-dark{ font-weight:700; }
+  .dropdown-menu{ width:100%; border-radius: var(--radius-sm); border:1px solid #e5e7eb; }
+  .file-list{ font-size:.9rem; }
+  .file-item{ display:flex; align-items:center; justify-content:space-between; border:1px dashed #e5e7eb; border-radius: var(--radius-sm); padding:.6rem .75rem; margin-bottom:.5rem; background:#fff; }
+  .linea-item{ border:1px solid #eef0f3; border-radius: var(--radius-sm); box-shadow: 0 1px 6px rgba(0,0,0,.04); background:#fff; }
+  .table thead th{ font-size:.8rem; color:var(--muted); border-bottom:1px solid #eef0f3; }
+  .badge.text-bg-light{ background:#f3f4f6 !important; color:#374151 !important; border:1px solid #e5e7eb; }
+  /* Modal bonito */
+  .modal-backdrop.show { opacity: .25; }
+  .modal-elevated { border:0; border-radius:16px; box-shadow:0 16px 48px rgba(0,0,0,.16); overflow:hidden; }
+  .modal-hero{ background:linear-gradient(180deg,#ffffff 0%,#f8fafc 100%); border-bottom:1px solid #eef0f3; padding:12px 16px; }
+  .modal-hero-wrap{ display:flex; align-items:center; gap:.75rem; }
+  .modal-hero-icon{ width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:#f1f5f9; color:#0f172a; font-size:1.1rem; box-shadow:inset 0 0 0 1px #e5e7eb; }
+  .modal-hero-title{ font-weight:700; line-height:1.2; }
+  .modal-hero-sub{ font-size:.82rem; color:#6b7280; margin-top:2px; }
+  .modal-body{ background:#fff; padding:14px 16px; }
+  .kv-row{ display:flex; gap:.6rem; align-items:flex-start; }
+  .kv-ico{ width:32px; height:32px; border-radius:9px; display:grid; place-items:center; background:#f0fdf4; color:#166534; font-size:1rem; border:1px solid #dcfce7; }
+  .kv-title{ font-weight:600; }
+  .kv-sub{ font-size:.85rem; color:#6b7280; }
+  .modal-section{ border:1px solid #eef0f3; border-radius:12px; padding:10px 12px; background:#fcfcfd; margin-top:10px; }
+  .modal-section .sec-title{ display:flex; align-items:center; gap:.5rem; font-size:.9rem; font-weight:600; color:#111827; margin-bottom:.4rem; }
+  #mLineas{ margin:0; } #mLineas li{ margin:.25rem 0; }
+  #mArchivos .badge{ border:1px solid #e5e7eb !important; background:#f8fafc !important; color:#111827 !important; }
+  .modal-footer{ border-top:1px solid #eef0f3; }
+  #mEstado.badge{ padding:.5rem .6rem; font-weight:600; }
+  /* Banners / mensajes */
+  .alert-strong{ font-size:.98rem; border-left-width:6px!important; border-left-style:solid!important; }
+  .alert-success{ border-left-color:#16a34a!important; }
+  .alert-warning{ border-left-color:#f59e0b!important; }
+  .alert-danger{  border-left-color:#dc2626!important; }
+  .alert-info,.alert-secondary{ border-left-color:#0ea5e9!important; }
+  .messages-stack{ max-width:860px; margin-inline:auto; }
+  /* Hover logout como en informes */
+  #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+</style>
+
+<!-- MENSAJES (stack opcional para banners si usas messages framework) -->
+<div id="messages" class="messages-stack">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      <span class="msg-text">{{ message }}</span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- ===== Formulario principal ===== -->
+<div class="card mb-3">
+  <div class="card-body">
+    <h5 class="mb-2 d-flex align-items-center gap-2">
+      <i class="ri-upload-2-line"></i> Subir reposiciones
+    </h5>
+
+    <form id="formReposicion" method="post" enctype="multipart/form-data" class="row g-3">
+      <input type="hidden" name="confirmar_intervalo" id="confirmar_intervalo" value="0">
+      {% csrf_token %}
+
+    {% if es_operador %}
+    <div class="col-12 col-md-6">
+    <label class="form-label">Reponedor</label>
+
+    <div class="dropdown w-100" id="repDropdown">
+        <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center"
+                type="button" data-bs-toggle="dropdown" aria-expanded="false" id="btnRep">
+        <span id="repLabel">— Selecciona reponedor —</span>
+        <i class="ri-arrow-down-s-line"></i>
+        </button>
+        <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+        <input type="text" class="form-control form-control-sm mb-2" placeholder="Buscar reponedor..."
+                id="searchRep" autocomplete="off">
+        <div id="repMenuItems"></div>
+        </div>
+    </div>
+
+    <!-- Select oculto solo para validación HTML5 y envío -->
+    <select name="reponedor_id" id="reponedor_id" class="form-select d-none" required disabled>
+        <option value="" selected disabled>— Selecciona reponedor —</option>
+        {% for rep in reponedores %}
+        <option value="{{ rep.id }}">{{ rep.nombre_completo }} ({{ rep.correo }})</option>
+        {% endfor %}
+    </select>
+    <div class="invalid-feedback d-block d-none small" id="repError">Selecciona un reponedor.</div>
+    </div>
+    {% else %}
+    <input type="hidden" name="reponedor_id" value="{{ usuario_actual.id }}">
+    {% endif %}
+
+      <div class="col-12 col-md-6">
+        <label class="form-label">Fecha</label>
+        <input type="date" name="fecha" class="form-control" required value="{{ hoy }}">
+      </div>
+
+      <!-- Cliente -->
+      <div class="col-12 col-md-6">
+        <label class="form-label">Cliente</label>
+
+        <div class="dropdown w-100" id="clienteDropdown">
+          <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center"
+                  type="button" data-bs-toggle="dropdown" aria-expanded="false" id="btnCliente">
+            <span id="clienteLabel">— Selecciona cliente —</span>
+            <i class="ri-arrow-down-s-line"></i>
+          </button>
+          <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+            <input type="text" class="form-control form-control-sm mb-2" placeholder="Buscar cliente..."
+                   id="searchCliente" autocomplete="off">
+            <div id="clienteMenuItems"></div>
+          </div>
+        </div>
+
+        <select name="cliente_id" id="cliente_id" class="form-select d-none" required disabled>
+          <option value="" selected disabled>— Selecciona cliente —</option>
+          {% for c in clientes %}
+            <option value="{{ c.id }}">{{ c.nombre }}</option>
+          {% endfor %}
+        </select>
+        <div class="invalid-feedback d-block d-none small" id="clienteError">Selecciona un cliente.</div>
+      </div>
+
+      <!-- Sucursal -->
+      <div class="col-12 col-md-6">
+        <label class="form-label">Sucursal</label>
+
+        <div class="dropdown w-100" id="sucursalDropdown">
+          <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center"
+                  type="button" data-bs-toggle="dropdown" aria-expanded="false" id="btnSucursal" disabled>
+            <span id="sucursalLabel">— Selecciona cliente primero —</span>
+            <i class="ri-arrow-down-s-line"></i>
+          </button>
+          <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+            <input type="text" class="form-control form-control-sm mb-2" placeholder="Buscar sucursal..."
+                   id="searchSucursal" autocomplete="off">
+            <div id="sucursalMenuItems"></div>
+          </div>
+        </div>
+
+        <select name="sucursal_id" id="sucursal_id" class="form-select d-none" required disabled>
+          <option value="" selected>—</option>
+        </select>
+        <div class="invalid-feedback d-block d-none small" id="sucursalError">Selecciona una sucursal.</div>
+      </div>
+
+      <!-- Productos -->
+      <div class="col-12">
+        <label class="form-label">Productos a reponer</label>
+        <div id="lineasContainer" class="vstack gap-2"></div>
+        <div class="d-flex justify-content-between align-items-center mt-1">
+          <small class="text-muted">Máximo {{ max_lineas }} productos por envío.</small>
+          <button type="button" id="btnAddLinea" class="btn btn-sm btn-outline-secondary">
+            <i class="ri-add-line"></i> Agregar
+          </button>
+        </div>
+      </div>
+
+      <!-- Template de fila -->
+      <template id="tplLinea">
+        <div class="card p-3 linea-item" data-linea="">
+          <div class="row g-2 align-items-end">
+            <div class="col-12">
+              <label class="form-label">Producto</label>
+              <div class="dropdown w-100">
+                <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center btnProd"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  <span class="prodLabel">— Selecciona producto —</span>
+                  <i class="ri-arrow-down-s-line"></i>
+                </button>
+                <div class="dropdown-menu p-2 w-100" style="max-height: 280px; overflow:auto;">
+                  <input type="text" class="form-control form-control-sm mb-2 inputSearchProd"
+                         placeholder="Buscar nombre o SKU..." autocomplete="off">
+                  <div class="menuProdItems"></div>
+                </div>
+              </div>
+              <select name="producto_id[]" class="form-select d-none selProd" required disabled>
+                <option value="" selected disabled>—</option>
+                {% for p in productos %}
+                  <option value="{{ p.id }}">{{ p.nombre }}</option>
+                {% endfor %}
+              </select>
+              <div class="invalid-feedback d-block d-none errProd small">Selecciona un producto.</div>
+            </div>
+
+            <div class="col-6">
+              <label class="form-label">Cantidad</label>
+              <input type="number" name="cantidad[]" class="form-control inputCant" inputmode="numeric" min="0" step="1" placeholder="Ej: 10" required>
+            </div>
+
+            <div class="col-6">
+              <label class="form-label">Unidad</label>
+              <select name="unidad_id[]" class="form-select selUnidad">
+                <option value="">(sin unidad)</option>
+                {% for u in unidades %}
+                  <option value="{{ u.id }}" data-cant="{{ u.cantidad }}">{{ u.nombre }} (x{{ u.cantidad }})</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="col-12 d-grid">
+              <button type="button" class="btn btn-outline-danger btnDelLinea">
+                <i class="ri-delete-bin-line me-1"></i> Quitar
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- Comentario -->
+      <div class="col-12">
+        <label class="form-label">Comentario (opcional)</label>
+        <textarea name="comentario" class="form-control" rows="2" placeholder="Notas sobre esta reposición..."></textarea>
+      </div>
+
+      <!-- Evidencias -->
+      <div class="col-12">
+        <label class="form-label d-flex align-items-center gap-1">Evidencias (fotos/PDF)</label>
+        <div class="card p-3">
+          <div class="files-grid d-grid gap-2">
+            <label class="btn btn-warning text-dark mb-0 w-100" id="btnCamara">
+              <i class="ri-camera-3-line me-1"></i> Tomar foto
+              <input type="file" id="archivo_cam" name="archivos" class="d-none" accept="image/*" capture="environment" multiple>
+            </label>
+            <label class="btn btn-outline-primary mb-0 w-100">
+              <i class="ri-image-add-line me-1"></i> Elegir desde galería
+              <input type="file" id="archivo" name="archivos" class="d-none" multiple accept="image/*,.pdf">
+            </label>
+          </div>
+          <small class="text-muted d-block mt-2" id="notaDesktop" style="display:none;">Desde un computador no se puede abrir la cámara.</small>
+          <div id="fileList" class="file-list mt-2 text-start"></div>
+        </div>
+      </div>
+
+      <div class="col-12">
+        <button id="btnSubir" type="button" class="btn btn-warning text-dark w-100">
+          <i class="ri-upload-cloud-2-line me-1"></i> Subir
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== Listado de reposiciones ===== -->
+<div class="card">
+  <div class="card-body">
+    <h6 class="mb-2 d-flex align-items-center gap-2">
+      <i class="ri-history-line"></i> Mis reposiciones
+    </h6>
+
+    {% if reposiciones %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Sucursal</th>
+            <th>Archivos</th>
+            <th>Estado</th>
+            <th class="text-end">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in reposiciones %}
+          <tr>
+            <td>{{ r.fecha|date:"d/m/Y" }}</td>
+            <td>
+              <div class="fw-semibold">{{ r.sucursal_nombre }}</div>
+              {% if r.sucursal_direccion %}<div class="small text-muted">{{ r.sucursal_direccion }}</div>{% endif %}
+              {% if r.lineas_resumen %}
+                <div class="small mt-1">
+                  {% for ln in r.lineas_resumen %}<div>• {{ ln }}</div>{% endfor %}
+                </div>
+              {% endif %}
+            </td>
+            <td class="repo-archivos">
+              {% if r.archivos and r.archivos|length > 0 %}
+                {% for a in r.archivos %}
+                  <a href="{{ a.url }}" target="_blank" class="badge text-bg-light text-decoration-none">
+                    <i class="ri-attachment-line"></i> {{ a.nombre }}
+                  </a>
+                {% endfor %}
+              {% else %}
+                <span class="text-muted small">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if r.estado == "aprobada" %}
+                <span class="badge text-bg-success">Aprobada</span>
+              {% elif r.estado == "rechazada" %}
+                <span class="badge text-bg-danger">Rechazada</span>
+              {% else %}
+                <span class="badge text-bg-light">Pendiente</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <button type="button"
+                      class="btn btn-sm btn-outline-secondary btnVerRepo"
+                      data-fecha="{{ r.fecha|date:'d/m/Y' }}"
+                      data-sucursal="{{ r.sucursal_nombre|escape }}"
+                      data-direccion="{{ r.sucursal_direccion|default:''|escape }}"
+                      data-comentario="{{ r.comentario|default:''|escape }}"
+                      data-estado="{{ r.estado|default:'pendiente'|escape }}"
+                      data-lineas="{% for ln in r.lineas_resumen %}{{ ln|escape }}{% if not forloop.last %}||{% endif %}{% endfor %}">
+                <i class="ri-eye-line"></i>
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="text-muted mb-0">Aún no hay reposiciones.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ===== Modal detalle ===== -->
+<div class="modal fade" id="repoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-elevated">
+      <div class="modal-header modal-hero">
+        <div class="modal-hero-wrap">
+          <span class="modal-hero-icon"><i class="ri-clipboard-line"></i></span>
+          <div>
+            <div class="modal-hero-title">Reposición</div>
+            <div class="modal-hero-sub" id="mFecha">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="kv-row">
+          <span class="kv-ico"><i class="ri-store-2-line"></i></span>
+          <div>
+            <div id="mSucursal" class="kv-title">—</div>
+            <div id="mDireccion" class="kv-sub">—</div>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <div class="sec-title"><i class="ri-shopping-bag-2-line"></i><span>Productos</span></div>
+          <ul id="mLineas" class="mb-0 ps-3"></ul>
+        </div>
+
+        <div class="modal-section">
+          <div class="sec-title"><i class="ri-sticky-note-line"></i><span>Comentario</span></div>
+          <div id="mComentario" class="small">—</div>
+        </div>
+
+        <div class="modal-section">
+          <div class="sec-title"><i class="ri-attachment-2"></i><span>Archivos</span></div>
+          <div id="mArchivos" class="d-flex flex-wrap gap-1 small">—</div>
+        </div>
+      </div>
+
+      <div class="modal-footer d-flex justify-content-between">
+        <span id="mEstado" class="badge text-bg-light">Pendiente</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Datos iniciales (fallback sin json_script) ===== -->
+<script type="text/plain" id="data-clientes">{{ clientes|safe }}</script>
+<script type="text/plain" id="data-sucursales">{{ sucursales|safe }}</script>
+<script type="text/plain" id="data-productos">{{ productos|safe }}</script>
+<script type="text/plain" id="data-unidades">{{ unidades|safe }}</script>
+<script type="text/plain" id="data-ultimas">{{ ultimas_rep_suc|safe }}</script>
+<script type="text/plain" id="data-maxlineas">{{ max_lineas|default:10 }}</script>
+<script type="text/plain" id="data-reponedores">{{ reponedores|safe }}</script>
+{% if request.GET.rep %}<script type="text/plain" id="data-rep-sel-id">{{ request.GET.rep }}</script>{% endif %}
+
+<script>
+  (function () {
+    function readPyLiteral(id, fallback) {
+      try {
+        const el = document.getElementById(id);
+        if (!el) return fallback;
+        let txt = (el.textContent || "").trim();
+        txt = txt.replace(/\bNone\b/g,'null').replace(/\bTrue\b/g,'true').replace(/\bFalse\b/g,'false');
+        // eslint-disable-next-line no-eval
+        const val = eval('(' + txt + ')');
+        return (val === undefined) ? fallback : val;
+      } catch { return fallback; }
+    }
+
+    window.APPDATA = {
+      CLIENTES:        readPyLiteral('data-clientes', []),
+      SUCURSALES:      readPyLiteral('data-sucursales', []),
+      PRODUCTOS:       readPyLiteral('data-productos', []),
+      UNIDADES:        readPyLiteral('data-unidades', []),
+      MAX_LINEAS:      readPyLiteral('data-maxlineas', 10),
+      ULTIMAS_REP_SUC: readPyLiteral('data-ultimas', {}),
+      REPONEDORES:     readPyLiteral('data-reponedores', []),
+      REP_SEL_ID:      readPyLiteral('data-rep-sel-id', null),
+    };
+  })();
+</script>
+
+<!-- Alertify JS -->
+<script src="https://cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/alertify.min.js"></script>
+
+<!-- Confirmación de logout -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.alertify) alertify.defaults.transition = "zoom";
+    const logoutBtn = document.getElementById("logout-btn");
+    if (logoutBtn && window.alertify) {
+      logoutBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        const href = this.getAttribute("href");
+        alertify
+          .confirm(
+            `<div class="d-flex align-items-start gap-3">
+               <div>
+                 <h6 class="mb-1">Cerrar sesión</h6>
+                 <p class="mb-0 text-muted small">¿Deseas continuar?</p>
+               </div>
+             </div>`,
+            function(){ window.location.href = href; },
+            function(){}
+          )
+          .set("title", "Confirmación")
+          .set("labels", { ok: "Sí, cerrar sesión", cancel: "Cancelar" })
+          .set("reverseButtons", true);
+      });
+    }
+  });
+</script>
+
+<!-- Reponedor + Cliente + Sucursal (dropdowns con buscador) -->
+<script>
+  const { CLIENTES, SUCURSALES, REPONEDORES, REP_SEL_ID } = window.APPDATA || 
+        { CLIENTES: [], SUCURSALES: [], REPONEDORES: [], REP_SEL_ID: null };
+
+  // ---------- Reponedor ----------
+  const selRep      = document.getElementById('reponedor_id');           // select oculto
+  const btnRep      = document.getElementById('btnRep');                 // botón dropdown
+  const repLabel    = document.getElementById('repLabel');               // texto del botón
+  const repMenu     = document.getElementById('repMenuItems');           // contenedor items
+  const searchRep   = document.getElementById('searchRep');              // input búsqueda
+  const repError    = document.getElementById('repError');               // error
+
+  function buildRepMenu(items) {
+    if (!repMenu) return;
+    repMenu.innerHTML = '';
+    (items || []).forEach(r => {
+      const label = `${(r.nombre_completo||'').trim()} (${r.correo||''})`;
+      const a = document.createElement('a');
+      a.href = '#'; a.className = 'dropdown-item';
+      a.textContent = label; a.title = label; a.dataset.value = r.id;
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        setRep(r.id, label);
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnRep) (DD.getInstance(btnRep) || new DD(btnRep)).hide();
+      });
+      repMenu.appendChild(a);
+    });
+  }
+
+  function filterRep(q) {
+    q = (q || '').toLowerCase().trim();
+    const filtered = q
+      ? REPONEDORES.filter(r =>
+          (r.nombre_completo || '').toLowerCase().includes(q) ||
+          (r.correo || '').toLowerCase().includes(q)
+        )
+      : REPONEDORES;
+    buildRepMenu(filtered);
+  }
+
+  // ⬇️ Cambiado: además de setear UI, recarga con ?rep=ID manteniendo otros parámetros
+  function setRep(id, label) {
+    if (selRep) {
+      selRep.disabled = false;
+      selRep.value = String(id);
+    }
+    if (repLabel) repLabel.textContent = label || '— Selecciona reponedor —';
+    repError?.classList.add('d-none');
+
+    // Recargar con ?rep=ID, conservando el resto de la query
+    const url = new URL(window.location.href);
+    if (String(url.searchParams.get('rep')) !== String(id)) {
+      url.searchParams.set('rep', String(id));
+      window.location.href = url.toString();
+    }
+  }
+
+  // ---------- Cliente / Sucursal ----------
+  const mapSucursales = Array.isArray(SUCURSALES)
+    ? SUCURSALES.reduce((acc, s) => {
+        const cid = s.cliente_id ?? s.cliente ?? null;
+        if (cid == null) return acc;
+        (acc[cid] ||= []).push(s);
+        return acc;
+      }, {})
+    : {};
+
+  const selCliente    = document.getElementById('cliente_id');
+  const btnCliente    = document.getElementById('btnCliente');
+  const clienteLabel  = document.getElementById('clienteLabel');
+  const clienteMenu   = document.getElementById('clienteMenuItems');
+  const searchCliente = document.getElementById('searchCliente');
+  const clienteError  = document.getElementById('clienteError');
+
+  const selSucursal    = document.getElementById('sucursal_id');
+  const btnSucursal    = document.getElementById('btnSucursal');
+  const sucursalLabel  = document.getElementById('sucursalLabel');
+  const sucursalMenu   = document.getElementById('sucursalMenuItems');
+  const searchSucursal = document.getElementById('searchSucursal');
+  const sucursalError  = document.getElementById('sucursalError');
+
+  let currentSucursales = [];
+
+  function buildClienteMenu(items) {
+    if (!clienteMenu) return;
+    clienteMenu.innerHTML = '';
+    (items || []).forEach(c => {
+      const a = document.createElement('a');
+      a.href = '#'; a.className = 'dropdown-item';
+      a.textContent = c.nombre; a.dataset.value = c.id;
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        setCliente(c.id, c.nombre);
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnCliente) (DD.getInstance(btnCliente) || new DD(btnCliente)).hide();
+      });
+      clienteMenu.appendChild(a);
+    });
+  }
+  function filterClientes(q) {
+    q = (q || '').toLowerCase().trim();
+    const filtered = q ? CLIENTES.filter(c => (c.nombre || '').toLowerCase().includes(q)) : CLIENTES;
+    buildClienteMenu(filtered);
+  }
+  function buildSucursalMenu(items) {
+    if (!sucursalMenu) return;
+    sucursalMenu.innerHTML = '';
+    (items || []).forEach(s => {
+      const nombre = (s.nombre || '').trim();
+      const direccion = (s.direccion || '').trim();
+      const label = direccion ? `${nombre} — ${direccion}` : nombre;
+
+      const a = document.createElement('a');
+      a.href = '#'; a.className = 'dropdown-item';
+      a.textContent = label; a.title = label; a.dataset.value = s.id;
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        setSucursal(s.id, label);
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnSucursal) (DD.getInstance(btnSucursal) || new DD(btnSucursal)).hide();
+      });
+      sucursalMenu.appendChild(a);
+    });
+  }
+  function filterSucursales(q) {
+    q = (q || '').toLowerCase().trim();
+    const filtered = q
+      ? currentSucursales.filter(s =>
+          (s.nombre || '').toLowerCase().includes(q) ||
+          (s.direccion || '').toLowerCase().includes(q)
+        )
+      : currentSucursales;
+    buildSucursalMenu(filtered);
+  }
+
+  function resetSucursalUI(placeholder = '— Selecciona cliente primero —') {
+    if (sucursalLabel) sucursalLabel.textContent = placeholder;
+    sucursalError?.classList.add('d-none');
+    buildSucursalMenu([]);
+    if (searchSucursal) searchSucursal.value = '';
+    if (btnSucursal) btnSucursal.disabled = true;
+
+    if (selSucursal) {
+      selSucursal.value = '';
+      selSucursal.disabled = true;
+      selSucursal.innerHTML = '';
+      const ph = document.createElement('option');
+      ph.value = ''; ph.textContent = '—'; ph.selected = true;
+      selSucursal.appendChild(ph);
+    }
+  }
+  function rebuildSucursalSelectOptions(items) {
+    if (!selSucursal) return;
+    selSucursal.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = ''; ph.textContent = '—'; ph.selected = true;
+    selSucursal.appendChild(ph);
+    (items || []).forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = String(s.id);
+      opt.textContent = (s.nombre || '').trim();
+      selSucursal.appendChild(opt);
+    });
+  }
+
+  function setCliente(id, nombre) {
+    if (selCliente) {
+      selCliente.disabled = false;
+      selCliente.value = String(id);
+    }
+    if (clienteLabel) clienteLabel.textContent = nombre;
+    clienteError?.classList.add('d-none');
+    renderSucursales(parseInt(id, 10));
+  }
+  function renderSucursales(clienteId) {
+    currentSucursales = mapSucursales[clienteId] || [];
+    resetSucursalUI('— Selecciona sucursal —');
+    rebuildSucursalSelectOptions(currentSucursales);
+    if (currentSucursales.length > 0 && btnSucursal) {
+      buildSucursalMenu(currentSucursales);
+      btnSucursal.disabled = false;
+    }
+  }
+  function setSucursal(id, label) {
+    if (selSucursal) {
+      selSucursal.disabled = false;
+      let opt = selSucursal.querySelector(`option[value="${id}"]`);
+      if (!opt) { opt = document.createElement('option'); opt.value = String(id); opt.textContent = label; selSucursal.appendChild(opt); }
+      selSucursal.value = String(id);
+    }
+    if (sucursalLabel) sucursalLabel.textContent = label;
+    sucursalError?.classList.add('d-none');
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    // Reponedor
+    if (btnRep && REPONEDORES.length) {
+      buildRepMenu(REPONEDORES);
+
+      if (searchRep) {
+        searchRep.addEventListener('input', () => filterRep(searchRep.value));
+        btnRep.addEventListener('click', () => setTimeout(() => searchRep.focus(), 120));
+      }
+
+      // Preselección (si el backend envía REP_SEL_ID)
+      if (REP_SEL_ID && selRep && !selRep.value) {
+        const pick = (REPONEDORES || []).find(r => String(r.id) === String(REP_SEL_ID));
+        if (pick) {
+          const label = `${(pick.nombre_completo||'').trim()} (${pick.correo||''})`;
+          // NOTA: no forzamos recarga aquí; la recarga ya ocurrió al llegar a esta página con ?rep=
+          selRep.disabled = false;
+          selRep.value = String(pick.id);
+          repLabel && (repLabel.textContent = label);
+          repError?.classList.add('d-none');
+        }
+      }
+    }
+
+    // Cliente/Sucursal
+    buildClienteMenu(CLIENTES);
+
+    if (CLIENTES.length === 1) {
+      setCliente(CLIENTES[0].id, CLIENTES[0].nombre);
+    } else if (CLIENTES.length === 0) {
+      if (clienteLabel) clienteLabel.textContent = '— Selecciona reponedor —';
+      if (btnCliente)  btnCliente.disabled = true;
+      resetSucursalUI('— Selecciona reponedor —');
+    } else {
+      if (selCliente) selCliente.disabled = true;
+      resetSucursalUI();
+    }
+
+    if (searchCliente && btnCliente) {
+      searchCliente.addEventListener('input', () => filterClientes(searchCliente.value));
+      btnCliente.addEventListener('click', () => setTimeout(() => searchCliente.focus(), 120));
+    }
+
+    if (searchSucursal && btnSucursal) {
+      searchSucursal.addEventListener('input', () => filterSucursales(searchSucursal.value));
+      btnSucursal.addEventListener('click', () => setTimeout(() => searchSucursal.focus(), 120));
+    }
+  });
+</script>
+
+<!-- Mostrar/ocultar botón de cámara según dispositivo -->
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const btnCamara   = document.getElementById('btnCamara');
+    const notaDesktop = document.getElementById('notaDesktop');
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const input = document.createElement('input');
+    input.type = 'file';
+    const supportsCaptureAttr = ('capture' in input);
+
+    if (!isMobile || !supportsCaptureAttr) {
+      if (btnCamara) btnCamara.style.display = 'none';
+      if (notaDesktop) notaDesktop.style.display = 'block';
+    }
+  });
+</script>
+
+<!-- Filas dinámicas de productos -->
+<script>
+  const { PRODUCTOS, UNIDADES, MAX_LINEAS } = window.APPDATA || { PRODUCTOS: [], UNIDADES: [], MAX_LINEAS: 10 };
+
+  window.LINEAS_CONTAINER = document.getElementById('lineasContainer');
+  window.TPL_LINEA        = document.getElementById('tplLinea');
+  window.BTN_ADD_LINEA    = document.getElementById('btnAddLinea');
+
+  let lineaSeq = 0;
+
+  function safeHideDropdown(btnEl) {
+    const DD = window.bootstrap && window.bootstrap.Dropdown;
+    if (!DD) return;
+    (DD.getInstance(btnEl) || new DD(btnEl)).hide();
+  }
+  function buildProductoMenu(container, onPick) {
+    container.innerHTML = '';
+    PRODUCTOS.forEach(p => {
+      const label = `${p.nombre} (${p.sku})`;
+      const a = document.createElement('a');
+      a.href = '#'; a.className = 'dropdown-item';
+      a.textContent = label; a.title = label; a.dataset.value = p.id;
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        onPick(p, label);
+        const btn = container.closest('.dropdown').querySelector('.btnProd');
+        safeHideDropdown(btn);
+      });
+      container.appendChild(a);
+    });
+  }
+  function filterProductos(q, container) {
+    const items = container.querySelectorAll('.dropdown-item');
+    const needle = (q || '').toLowerCase().trim();
+    items.forEach(it => {
+      const txt = (it.textContent || '').toLowerCase();
+      it.style.display = (!needle || txt.includes(needle)) ? '' : 'none';
+    });
+  }
+  function addLinea() {
+    const lineasContainer = window.LINEAS_CONTAINER;
+    const tplLinea        = window.TPL_LINEA;
+
+    if (!tplLinea) return console.error('Falta <template id="tplLinea">');
+    if (lineasContainer.children.length >= MAX_LINEAS) return;
+
+    const node = tplLinea.content.cloneNode(true);
+    const root = node.querySelector('.linea-item');
+    root.dataset.linea = ++lineaSeq;
+
+    const btnProd     = root.querySelector('.btnProd');
+    const prodLabel   = root.querySelector('.prodLabel');
+    const menuWrap    = root.querySelector('.menuProdItems');
+    const inputSearch = root.querySelector('.inputSearchProd');
+    const selProd     = root.querySelector('.selProd');
+    const errProd     = root.querySelector('.errProd');
+    const btnDel      = root.querySelector('.btnDelLinea');
+
+    selProd.disabled = true;
+
+    buildProductoMenu(menuWrap, (p, label) => {
+      selProd.disabled = false;
+      selProd.value = String(p.id);
+      prodLabel.textContent = label;
+      errProd.classList.add('d-none');
+    });
+
+    inputSearch.addEventListener('input', () => filterProductos(inputSearch.value, menuWrap));
+    btnProd.addEventListener('click', () => setTimeout(() => inputSearch.focus(), 120));
+
+    btnDel.addEventListener('click', () => root.remove());
+
+    lineasContainer.appendChild(node);
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    addLinea();
+    window.BTN_ADD_LINEA?.addEventListener('click', () => addLinea());
+  });
+</script>
+
+<!-- Validación + confirmaciones (sin geolocalización en operador) -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const form      = document.getElementById("formReposicion");
+    const btnSubir  = document.getElementById("btnSubir");
+
+    // Reponedor
+    const selRep   = document.getElementById('reponedor_id');
+    const btnRep   = document.getElementById('btnRep');
+    const repErr   = document.getElementById('repError');
+    const searchRep= document.getElementById('searchRep');
+
+    // Cliente / Sucursal
+    const selCliente    = document.getElementById('cliente_id');
+    const btnCliente    = document.getElementById('btnCliente');
+    const clienteErr    = document.getElementById('clienteError');
+    const searchCliente = document.getElementById('searchCliente');
+
+    const selSucursal    = document.getElementById('sucursal_id');
+    const btnSucursal    = document.getElementById('btnSucursal');
+    const sucursalErr    = document.getElementById('sucursalError');
+    const searchSucursal = document.getElementById('searchSucursal');
+
+    const lineasContainer = document.getElementById('lineasContainer');
+    const confirmarIntervalo = document.getElementById('confirmar_intervalo');
+
+    const inputGallery = document.getElementById('archivo');
+    const inputCamera  = document.getElementById('archivo_cam');
+
+    const ULTIMAS_REP_SUC = (window.APPDATA && window.APPDATA.ULTIMAS_REP_SUC) || {};
+    if (!form || !btnSubir) return;
+
+    let confirmed = false;
+
+    function allFiles() {
+      const out = [];
+      if (inputGallery?.files) out.push(...inputGallery.files);
+      if (inputCamera?.files)  out.push(...inputCamera.files);
+      return out;
+    }
+    function setLoading(text){
+      btnSubir.disabled = true;
+      btnSubir.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> ${text}`;
+    }
+    function unsetLoading(){
+      btnSubir.disabled = false;
+      btnSubir.innerHTML = `<i class="ri-upload-cloud-2-line me-1"></i> Subir`;
+    }
+    function parseISO(d){ try{ return d ? new Date(d+"T00:00:00") : null; }catch(e){ return null; } }
+    function diffDays(a,b){ const MS=24*60*60*1000; return Math.round((a-b)/MS); }
+
+    function finalConfirmAndSubmit() {
+      alertify
+        .confirm(
+          `<div class="d-flex align-items-start gap-3">
+             <div>
+               <h6 class="mb-1">Subir reposiciones</h6>
+               <p class="mb-0 text-muted small">¿Confirmas el envío?</p>
+             </div>
+           </div>`,
+          () => { confirmed = true; setLoading('Subiendo...'); form.submit(); },
+          () => {}
+        )
+        .set("title", "Confirmación")
+        .set("labels", { ok: "Sí, enviar", cancel: "Cancelar" })
+        .set("reverseButtons", true);
+    }
+
+    function askSecondConfirmation(msgHtml) {
+      const inst = alertify.confirm(
+        msgHtml,
+        () => { if (confirmar_intervalo) confirmar_intervalo.value = '1'; finalConfirmAndSubmit(); },
+        () => { if (confirmar_intervalo) confirmar_intervalo.value = '0'; }
+      );
+      inst
+        .set('title', '⚠️ Confirmación adicional')
+        .set('labels', { ok: 'Registrar de todas formas', cancel: 'Cancelar' })
+        .set('closable', false)
+        .set('closableByDimmer', false)
+        .set('reverseButtons', true)
+        .set('onshow', function(){ this.elements.dialog.classList.add('ajs-danger'); });
+    }
+
+    btnSubir.addEventListener("click", async function () {
+      if (confirmed) return;
+
+      const reenable = [];
+
+      // Para que checkValidity no falle por selects ocultos
+      if (selRep && !selRep.value && !selRep.disabled) { selRep.disabled = true; reenable.push(selRep); }
+      if (selCliente && !selCliente.value && !selCliente.disabled) { selCliente.disabled = true; reenable.push(selCliente); }
+      if (selSucursal && !selSucursal.value && !selSucursal.disabled) { selSucursal.disabled = true; reenable.push(selSucursal); }
+
+      lineasContainer?.querySelectorAll('.linea-item').forEach(fila => {
+        const sp = fila.querySelector('.selProd');
+        if (sp && !sp.value && !sp.disabled) { sp.disabled = true; reenable.push(sp); }
+      });
+
+      // 0) Reponedor (operador lo requiere)
+      if (selRep && !selRep.value) {
+        repErr?.classList.remove('d-none');
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnRep) (DD.getOrCreateInstance(btnRep)).show();
+        setTimeout(() => searchRep?.focus(), 120);
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+
+      // 1) HTML5
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+
+      // 2) Cliente/Sucursal
+      if (!selCliente.value) {
+        clienteErr?.classList.remove('d-none');
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnCliente) (DD.getOrCreateInstance(btnCliente)).show();
+        setTimeout(() => searchCliente?.focus(), 120);
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+      if (!selSucursal.value) {
+        sucursalErr?.classList.remove('d-none');
+        const DD = window.bootstrap && window.bootstrap.Dropdown;
+        if (DD && btnSucursal) (DD.getOrCreateInstance(btnSucursal)).show();
+        setTimeout(() => searchSucursal?.focus(), 120);
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+
+      // 3) Líneas
+      const filas = lineasContainer?.querySelectorAll('.linea-item') || [];
+      if (!filas.length) {
+        alertify.error('Debes agregar al menos un producto.');
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+      for (const fila of filas) {
+        const selProd = fila.querySelector('.selProd');
+        const errProd = fila.querySelector('.errProd');
+        if (!selProd?.value) {
+          errProd?.classList.remove('d-none');
+          const DD = window.bootstrap && window.bootstrap.Dropdown;
+          if (DD) (DD.getOrCreateInstance(fila.querySelector('.btnProd'))).show();
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+      }
+
+      // 4) Foto obligatoria
+      const files = allFiles();
+      if (!files.length) {
+        alertify.error('Debes adjuntar al menos una foto.');
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+      const hasImage = files.some(f => (f.type || '').toLowerCase().startsWith('image/'));
+      if (!hasImage) {
+        alertify.error('Debes adjuntar al menos una FOTO (imagen).');
+        reenable.forEach(el => el.disabled = false);
+        return;
+      }
+
+      // 5) Segunda confirmación si hay < 7 días con la última en esa sucursal
+      const fechaInput = form.querySelector('input[name="fecha"]');
+      const fechaSel = parseISO(fechaInput?.value || '');
+      const sucId = selSucursal.value ? String(selSucursal.value) : null;
+
+      let necesita2da = false;
+      const ultimaISO = sucId ? ULTIMAS_REP_SUC[sucId] : null;
+      if (fechaSel && ultimaISO) {
+        const ultima = parseISO(ultimaISO);
+        if (ultima) {
+          const delta = diffDays(fechaSel, ultima);
+          if (delta >= 0 && delta < 7) {
+            necesita2da = true;
+            const texto = (delta === 0)
+              ? "Hoy ya registraste una reposición en esta sucursal."
+              : (delta === 1)
+                ? "Hace 1 día registraste una reposición en esta sucursal."
+                : `Hace ${delta} días registraste una reposición en esta sucursal.`;
+            const html = `<div class="d-flex align-items-start gap-3">
+                            <div>
+                              <h6 class="mb-1">Confirmación adicional</h6>
+                              <p class="mb-0 text-muted small">${texto} ¿Deseas continuar?</p>
+                            </div>
+                          </div>`;
+            askSecondConfirmation(html);
+          }
+        }
+      }
+      if (!necesita2da) finalConfirmAndSubmit();
+
+      reenable.forEach(el => el.disabled = false);
+    });
+  });
+</script>
+
+<!-- Vista previa de archivos -->
+<script>
+  const inputGallery = document.getElementById('archivo');
+  const inputCamera  = document.getElementById('archivo_cam');
+  const list         = document.getElementById('fileList');
+
+  function allFiles() {
+    const out = [];
+    if (inputGallery?.files) out.push(...inputGallery.files);
+    if (inputCamera?.files)  out.push(...inputCamera.files);
+    return out;
+  }
+  function kb(n){ return (n/1024).toFixed(1); }
+
+  function renderList(files) {
+    list.innerHTML = '';
+    if (!files.length) {
+      list.innerHTML = '<span class="text-muted small">No has seleccionado archivos aún.</span>';
+      return;
+    }
+    files.forEach(f => {
+      const row = document.createElement('div');
+      row.className = 'file-item';
+      const label = f.name || 'foto';
+      row.innerHTML = `
+        <span class="small text-truncate me-2" style="max-width:70%">${label}</span>
+        <span class="badge text-bg-light">${kb(f.size)} KB</span>`;
+      list.appendChild(row);
+    });
+  }
+
+  inputGallery?.addEventListener('change', () => renderList(allFiles()));
+  inputCamera?.addEventListener('change', () => renderList(allFiles()));
+</script>
+
+<!-- Toasts a partir de messages + autocierre -->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const stack = document.getElementById('messages');
+    if (!stack) return;
+
+    if (window.alertify) {
+      alertify.set('notifier','position', 'top-center');
+      alertify.set('notifier','delay', 7);
+    }
+
+    stack.querySelectorAll('.alert[role="alert"]').forEach(function (el) {
+      const text = el.querySelector('.msg-text')?.innerText?.trim() || el.innerText.trim();
+      if (window.alertify) {
+        if (el.classList.contains('alert-danger'))      alertify.error(text);
+        else if (el.classList.contains('alert-warning')) alertify.warning(text);
+        else if (el.classList.contains('alert-success')) alertify.success(text);
+        else alertify.message(text);
+      }
+      setTimeout(function(){ try { bootstrap.Alert.getOrCreateInstance(el).close(); } catch(e){} }, 7000);
+    });
+
+    try {
+      const top = stack.getBoundingClientRect().top + window.scrollY - 12;
+      window.scrollTo({ top, behavior: 'smooth' });
+    } catch(e){}
+  });
+</script>
+
+<!-- Modal de vista previa (usa contenido de la fila) -->
+<script>
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.btnVerRepo');
+    if (!btn) return;
+
+    const tr = btn.closest('tr');
+
+    document.getElementById('mFecha').textContent      = btn.dataset.fecha ? `· ${btn.dataset.fecha}` : '';
+    document.getElementById('mSucursal').textContent   = btn.dataset.sucursal || '—';
+    document.getElementById('mDireccion').textContent  = btn.dataset.direccion || '';
+    document.getElementById('mComentario').textContent = btn.dataset.comentario || '—';
+
+    const mEstado = document.getElementById('mEstado');
+    const est = (btn.dataset.estado || 'pendiente').toLowerCase();
+    mEstado.textContent = est.charAt(0).toUpperCase() + est.slice(1);
+    mEstado.className = 'badge';
+    if (est === 'aprobada') mEstado.classList.add('text-bg-success');
+    else if (est === 'rechazada') mEstado.classList.add('text-bg-danger');
+    else mEstado.classList.add('text-bg-light');
+
+    const ul = document.getElementById('mLineas');
+    ul.innerHTML = '';
+    (btn.dataset.lineas || '')
+      .split('||')
+      .map(s => s.trim())
+      .filter(Boolean)
+      .forEach(txt => {
+        const li = document.createElement('li');
+        li.textContent = txt;
+        ul.appendChild(li);
+      });
+    if (!ul.children.length) { const li = document.createElement('li'); li.textContent = '—'; ul.appendChild(li); }
+
+    const archCell = tr.querySelector('.repo-archivos');
+    const archBox  = document.getElementById('mArchivos');
+    archBox.innerHTML = (archCell && archCell.innerHTML.trim()) ? archCell.innerHTML : '—';
+
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('repoModal'));
+    modal.show();
+  });
+</script>
+
+{% endblock %}

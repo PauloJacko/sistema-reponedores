@@ -57,11 +57,14 @@
         </div>
 
 <!-- Navegación -->
-<nav class="nav flex-column mb-auto px-1">
+<nav class="nav flex-column mb-auto px-1" role="navigation" aria-label="Menú principal">
+
+  <!-- ===== Sección: Operación de Reposición ===== -->
+  <div class="text-white-50 text-uppercase small px-2 mt-1 mb-2 nav-section">Operación de Reposición</div>
 
   <!-- Usuarios -->
   <a href="{% url 'usuarios' %}"
-     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+     class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
             {% if request.resolver_match.url_name == 'usuarios' %}
               bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
             {% endif %}"
@@ -72,7 +75,7 @@
 
   <!-- Productos -->
   <a href="{% url 'productos' %}"
-     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+     class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
             {% if request.resolver_match.url_name == 'productos' %}
               bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
             {% endif %}"
@@ -83,7 +86,7 @@
 
   <!-- Clientes -->
   <a href="{% url 'clientes' %}"
-     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+     class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
             {% if request.resolver_match.url_name == 'clientes' %}
               bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
             {% endif %}"
@@ -92,18 +95,31 @@
     <span class="menu-text">Clientes</span>
   </a>
 
+  {# Operador y/o Superusuario: Reposiciones #}
+  {% if request.user.is_superuser or request.user|has_role:"Operador" %}
+    <a href="{% url 'reposicion_operador' %}"
+       class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
+              {% if request.resolver_match.url_name == 'reposicion_operador' %}
+                bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
+              {% endif %}"
+       {% if request.resolver_match.url_name == 'reposicion_operador' %}aria-current="page"{% endif %}>
+      <i class="ri-refresh-line fs-5 {% if request.resolver_match.url_name == 'reposicion_operador' %}text-info{% endif %}"></i>
+      <span class="menu-text">Reposiciones</span>
+    </a>
+  {% endif %}
+
   <!-- Informes (manteniendo la lógica con with/if) -->
   {% with urlname=request.resolver_match.url_name %}
     {% if urlname == 'informes' or urlname == 'informes_reponedor' or urlname == 'informes_reposicion' %}
       <a href="{% url 'informes' %}"
-         class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light bg-light bg-opacity-10 border-start border-4 border-info shadow-sm"
+         class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light bg-light bg-opacity-10 border-start border-4 border-info shadow-sm"
          aria-current="page">
         <i class="ri-file-list-line fs-5 text-info"></i>
         <span class="menu-text">Informes</span>
       </a>
     {% else %}
       <a href="{% url 'informes' %}"
-         class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light">
+         class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light">
         <i class="ri-file-list-line fs-5"></i>
         <span class="menu-text">Informes</span>
       </a>
@@ -113,7 +129,7 @@
   <!-- Pagos (visible para superuser u Operador) -->
   {% if request.user.is_superuser or request.user|has_role:"Operador" %}
     <a href="{% url 'pagos' %}"
-       class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+       class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
               {% if request.resolver_match.url_name == 'pagos' or request.resolver_match.url_name == 'pagos_historial' %}
                 bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
               {% endif %}"
@@ -123,30 +139,30 @@
     </a>
   {% endif %}
 
-  <!-- Reposiciones (visible para Reponedor u Operador) -->
-  {% if request.user|has_role:"Reponedor,Operador" %}
-    <a class="nav-link text-light d-flex align-items-center gap-2 mb-3" role="button" tabindex="0">
-      <i class="ri-refresh-line fs-5"></i>
-      <span class="menu-text">Reposiciones</span>
-    </a>
-  {% endif %}
+  <hr class="my-3 border-light-subtle opacity-25">
 
-  <!-- Pedidos (visible para superuser u Operador) -->
+  <!-- ===== Sección: Pedidos (App separada) ===== -->
+  <div class="text-white-50 text-uppercase small px-2 mb-2 nav-section">Pedidos</div>
+
   {% if request.user.is_superuser or request.user|has_role:"Operador" %}
     <a href="{% url 'pedidos' %}"
-      class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+       class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
               {% if request.resolver_match.url_name == 'pedidos' %}
                 bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
               {% endif %}"
-      {% if request.resolver_match.url_name == 'pedidos' %}aria-current="page"{% endif %}>
+       {% if request.resolver_match.url_name == 'pedidos' %}aria-current="page"{% endif %}>
       <i class="ri-shopping-bag-3-line fs-5 {% if request.resolver_match.url_name == 'pedidos' %}text-info{% endif %}"></i>
       <span class="menu-text">Pedidos</span>
     </a>
   {% endif %}
 
-  <!-- Configuración -->
+  <hr class="my-3 border-light-subtle opacity-25">
+
+  <!-- ===== Sección: Configuración ===== -->
+  <div class="text-white-50 text-uppercase small px-2 mb-2 nav-section">Configuración</div>
+
   <a href="{% url 'configuracion' %}"
-     class="nav-link d-flex align-items-center gap-2 mb-3 rounded-2 text-light
+     class="nav-link d-flex align-items-center gap-2 mb-2 rounded-2 text-light
             {% if request.resolver_match.url_name == 'configuracion' %}
               bg-light bg-opacity-10 border-start border-4 border-info shadow-sm
             {% endif %}"
@@ -188,44 +204,69 @@
   </div>
 
   <!-- FUNCIONAMIENTO DEL SIDEBAR -->
-  <script>
-    (() => {
-      const toggle  = document.getElementById('toggle-menu');
-      const brand   = document.getElementById('brand');
-      const texts   = document.querySelectorAll('.menu-text');
-      const sidebar = document.getElementById('sidebar');
-      const content = document.getElementById('content');
+<script>
+  (() => {
+    const toggle  = document.getElementById('toggle-menu');
+    const brand   = document.getElementById('brand');
+    const texts   = document.querySelectorAll('.menu-text');
+    const sidebar = document.getElementById('sidebar');
+    const content = document.getElementById('content');
 
-      // Estado inicial: expandido
-      let collapsed = false;
+    // Bootstrap tooltip helper (opcional)
+    let tooltips = [];
 
-      function setCollapsed(state) {
-        collapsed = state;
-
-        brand.classList.toggle('d-none', collapsed);
-        texts.forEach(t => t.classList.toggle('d-none', collapsed));
-
-        if (collapsed) {
-          sidebar.style.width = '60px';
-          content.style.marginLeft = '0';
-          sidebar.classList.remove('px-3');
-          sidebar.classList.add('px-2');
-        } else {
-          sidebar.style.width = '240px';
-          content.style.marginLeft = '0';
-          sidebar.classList.remove('px-2');
-          sidebar.classList.add('px-3');
-        }
-      }
-
-      setCollapsed(false);
-      toggle.addEventListener('click', () => setCollapsed(!collapsed));
-
-      document.querySelectorAll('.nav-link[role="button"]').forEach(el => {
-        el.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    function enableTooltipsForCollapsed() {
+      // Ponemos title al link si no lo tiene, usando el texto visible
+      document.querySelectorAll('#sidebar .nav-link').forEach(a => {
+        const label = a.querySelector('.menu-text')?.textContent?.trim();
+        if (label && !a.getAttribute('title')) a.setAttribute('title', label);
       });
-    })();
-  </script>
+      // Inicializa tooltips (si usas Bootstrap)
+      if (window.bootstrap) {
+        tooltips = [...document.querySelectorAll('#sidebar .nav-link[title]')]
+          .map(el => new bootstrap.Tooltip(el, { placement: 'right' }));
+      }
+    }
+    function disableTooltips() {
+      tooltips.forEach(t => t.dispose?.());
+      tooltips = [];
+      document.querySelectorAll('#sidebar .nav-link[title]').forEach(a => a.removeAttribute('title'));
+    }
+
+    let collapsed = false;
+    function setCollapsed(state) {
+      collapsed = state;
+
+      brand.classList.toggle('d-none', collapsed);
+      texts.forEach(t => t.classList.toggle('d-none', collapsed));
+
+      // Clase de estado para que el CSS haga el resto
+      sidebar.classList.toggle('is-collapsed', collapsed);
+
+      // Mantén tu ancho si quieres (o deja todo al CSS)
+      if (collapsed) {
+        sidebar.style.width = '60px';
+        content && (content.style.marginLeft = '0');
+        sidebar.classList.remove('px-3');
+        sidebar.classList.add('px-2');
+        enableTooltipsForCollapsed();
+      } else {
+        sidebar.style.width = '240px';
+        content && (content.style.marginLeft = '0');
+        sidebar.classList.remove('px-2');
+        sidebar.classList.add('px-3');
+        disableTooltips();
+      }
+    }
+
+    setCollapsed(false);
+    toggle.addEventListener('click', () => setCollapsed(!collapsed));
+
+    document.querySelectorAll('.nav-link[role="button"]').forEach(el => {
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    });
+  })();
+</script>
 
 <style>
   /* Topbar corporativa (oscuro #252129) */
@@ -247,6 +288,42 @@
 
   /* Si usas 'text-dark-50' dentro del topbar, forzamos a un blanco atenuado */
   .app-topbar .text-dark-50 { color: rgba(255, 255, 255, 1) !important; }
+
+  /* ===== Sidebar: estado colapsado ===== */
+#sidebar.is-collapsed .nav .nav-link {
+  justify-content: center;           /* centra el icono */
+  gap: 0;                            /* sin espacio “fantasma” del texto oculto */
+  padding-left: .5rem;
+  padding-right: .5rem;
+  border: 0 !important;              /* oculta el borde-start activo en modo compacto */
+}
+#sidebar.is-collapsed .nav .nav-link i {
+  margin-right: 0;
+}
+/* Oculta títulos y separadores en compacto */
+#sidebar.is-collapsed .nav-section,
+#sidebar.is-collapsed hr {
+  display: none !important;
+}
+/* El texto ya lo ocultas con JS, pero refuerza por CSS */
+#sidebar.is-collapsed .menu-text {
+  display: none !important;
+}
+
+/* ===== Estado activo legible en ambos modos ===== */
+/* Cuando NO está colapsado, mantienes tu estilo original (bg + borde-start) con tus clases server-side */
+/* Cuando SÍ está colapsado, refuerza el activo con un leve background y sombra */
+#sidebar.is-collapsed .nav .nav-link.bg-light.bg-opacity-10,
+#sidebar.is-collapsed .nav .nav-link.shadow-sm {
+  /* ya aplicas esas clases desde el template; aquí solo mejoramos la percepción */
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset;
+  border-radius: .5rem;
+}
+
+/* Opcional: transiciones suaves */
+#sidebar .nav .nav-link {
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
 </style>
 
   {% block extra_js %}{% endblock %}

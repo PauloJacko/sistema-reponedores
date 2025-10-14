@@ -9,10 +9,10 @@ from .views_sucursales_admin import (
 
 from .views import (
 
-    login_view, router_dashboard, dashboard_superuser, usuarios_view, usuario_delete_view, usuario_edit_view,
+    login_view, router_dashboard, dashboard, usuarios_view, usuario_delete_view, usuario_edit_view,
     usuario_asignaciones_partial, usuario_sucursales_partial, productos_view, producto_edit_view, producto_delete_view, clientes_view, cliente_crear, cliente_editar, cliente_eliminar,
     sucursal_crear, sucursal_editar, sucursal_eliminar, configuracion_view, categoria_create, categoria_update, categoria_delete, unidad_create, unidad_update, unidad_delete,
-    reposicion_view, pagos_view, pagos_historial, bono_create, bono_delete, bono_update, sucursales_por_reponedor,
+    reposicion_view, pagos_view, pagos_historial, bono_create, bono_delete, bono_update, sucursales_por_reponedor, reposicion_operador_view
 )
 
 from .views_informes import (
@@ -28,8 +28,8 @@ urlpatterns = [
     path("router/", router_dashboard, name="router_dashboard"),
 
     # DASHBOARDS
-    path("dashboard/",        dashboard_superuser, name="dashboard"),
-    path("dashboard/super/",  dashboard_superuser, name="dashboard_superuser"),
+    path("dashboard/",        dashboard, name="dashboard"),
+    path("dashboard/super/",  dashboard, name="dashboard_superuser"),
 
     # USUARIOS
     path("usuarios/", usuarios_view, name="usuarios"),
@@ -83,4 +83,6 @@ urlpatterns = [
 
     # REPOSICIONES (form en sala)
     path("reposiciones/", reposicion_view, name="reposicion"),
+    path("reposiciones/operador/", reposicion_operador_view, name="reposicion_operador"),
 ]
+
