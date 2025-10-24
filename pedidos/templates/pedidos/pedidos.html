@@ -180,6 +180,30 @@
   }
   .cliente-opcion { text-align: left; }
 
+.table-responsive,
+.table-responsive * {
+  overflow: visible !important;
+}
+
+
+  .producto-compact .form-select {
+    font-size: .85rem;       
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+
+  .sku-hint {
+    font-size: .78rem;
+    color: var(--bs-secondary-color, #6b7280);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: .15rem;
+  }
+
 </style>
 
 <!-- MENSAJES -->
@@ -447,6 +471,7 @@
 </div>
 
 <!-- Tabla -->
+
 <div class="card-header bg-white border-0 mb-2">
   <div class="d-flex align-items-center justify-content-between w-100">
     <div>
@@ -464,18 +489,20 @@
 
 <div class="table-responsive">
   <table class="table table-sm align-middle mb-0 table-hover">
-    <colgroup>
-      <col style="width:10ch;">   <!-- N° Pedido -->
-      <col style="width:28%;">    <!-- Cliente -->
-      <col style="width:25ch;">   <!-- Estado -->
-      <col style="width:10ch;">   <!-- Fecha -->
-      <col style="width:12ch;">   <!-- Monto -->
-      <col style="width:8ch;">    <!-- Acciones -->
-    </colgroup>
+  <colgroup>
+    <col style="width: 3ch;">    <!-- N° Pedido -->
+    <col style="width:20ch;">    <!-- N° Factura -->
+    <col style="width:30%;">     <!-- Cliente -->
+    <col style="width:25ch;">    <!-- Estado -->
+    <col style="width:10ch;">    <!-- Fecha -->
+    <col style="width:12ch;">    <!-- Monto -->
+    <col style="width: 8ch;">    <!-- Acciones -->
+  </colgroup>
 
     <thead class="table-light position-sticky top-0" style="z-index:1;">
       <tr class="text-nowrap small">
         <th class="fw-semibold">N° Pedido</th>
+        <th class="fw-semibold text-center d-none d-md-table-cell">N° Factura</th>
         <th class="fw-semibold">Cliente</th>
         <th class="fw-semibold text-center d-none d-md-table-cell">Estado</th>
         <th class="fw-semibold d-none d-sm-table-cell">Fecha</th>
@@ -486,128 +513,130 @@
 
     <tbody class="small">
       {% for p in pedidos %}
-        {% with estado=p.estado|lower %}
-        <tr class="border-top">
-          <td class="fw-semibold text-nowrap">#{{ p.numero }}</td>
+      <tr class="border-top">
+        <td class="fw-semibold text-nowrap">#{{ p.numero }}</td>
 
-          <!-- Cliente -->
-          <td class="text-truncate">
-            <div class="fw-medium text-truncate">{{ p.cliente.nombre }}</div>
-            <div class="text-muted text-truncate" style="font-size:.8rem;">
-              {% with total=p.items.count %}
-                {% for it in p.items.all|slice:":2" %}
-                  <span class="me-2 text-truncate d-inline-block" style="max-width:16rem;">
-                    {{ it.producto.nombre|truncatechars:26 }}
-                    <span class="text-nowrap"> · {{ it.cantidad }}</span>
-                  </span>
-                {% endfor %}
-                {% if total > 2 %}
-                  <span class="badge text-bg-light align-middle">+{{ total|add:"-2" }} más</span>
-                {% endif %}
-              {% endwith %}
-            </div>
-          </td>
+<td class="text-center d-none d-md-table-cell">
+  {% if p.factura_numero %}
+    <span class="badge text-bg-light fw-semibold" style="font-size:0.80rem;">
+      #{{ p.factura_numero }}
+    </span>
+  {% else %}
+    <span class="text-muted">—</span>
+  {% endif %}
+</td>
 
-          <!-- Estado con dropdown inline -->
-          <td class="text-center d-none d-md-table-cell">
-            <div class="dropdown d-inline">
-              <button class="btn p-0 border-0 estado-pill-btn" data-bs-toggle="dropdown" aria-expanded="false">
-                <span class="estado-pill badge {{ p.estado_badge_class }}">{{ p.get_estado_display }}</span>
-                <i class="ri-arrow-down-s-line align-middle ms-1 small text-muted"></i>
-              </button>
+  <td class="text-truncate">
+    <div class="fw-medium text-truncate">{{ p.cliente.nombre }}</div>
 
-              <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
-                {# Opción: encabezado #}
-                <li class="dropdown-header">Cambiar estado</li>
+    <div class="text-muted text-truncate" style="font-size:.8rem;">
+      {% with total=p.items.count %}
+        {% for it in p.items.all|slice:":2" %}
+          <span class="me-2 text-truncate d-inline-block" style="max-width:16rem;">
+            {{ it.producto.nombre|truncatechars:60 }}
+            {% if it.producto.unidad %}
+              <span class="text-nowrap"> × {{ it.producto.unidad.cantidad }}</span>
+            {% endif %}
+            <span class="text-nowrap"> · {{ it.cantidad }}</span>
+          </span>
+        {% endfor %}
 
-                {# Iteramos estados permitidos, incluyendo el actual #}
-                {% for value, label in p.allowed_states %}
-                  <li>
-                    <form method="post" action="{% url 'pedido_cambiar_estado' p.id %}" class="px-2 py-1">
-                      {% csrf_token %}
-                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                      <input type="hidden" name="estado" value="{{ value }}">
-                      <button type="submit" class="dropdown-item d-flex align-items-center gap-2{% if value == p.estado %} active{% endif %}">
-                        {# Icono por estado #}
-                        {% if value == 'entregado' %}
-                          <i class="ri-check-double-line text-success"></i>
-                        {% elif value == 'cancelado' %}
-                          <i class="ri-close-circle-line text-danger"></i>
-                        {% elif value == 'en_ruta' %}
-                          <i class="ri-truck-line text-info"></i>
-                        {% elif value == 'armado' %}
-                          <i class="ri-tools-line text-warning"></i>
-                        {% elif value == 'factura' %}
-                          <i class="ri-file-list-3-line text-primary"></i>
-                        {% else %}
-                          <i class="ri-inbox-archive-line text-primary"></i>
-                        {% endif %}
-                        <span>{{ label }}</span>
-                      </button>
-                    </form>
-                  </li>
-                {% empty %}
-                  <li><span class="dropdown-item-text text-muted">Sin transiciones</span></li>
-                {% endfor %}
-              </ul>
-            </div>
-          </td>
+        {% if total > 2 %}
+          <span class="badge text-bg-light align-middle">+{{ total|add:"-2" }} más</span>
+        {% endif %}
+      {% endwith %}
+    </div>
+  </td>
 
-          <!-- Fecha -->
-          <td class="text-nowrap d-none d-sm-table-cell text-muted">{{ p.fecha_creado|date:"d/m/Y H:i" }}</td>
 
-          <!-- Monto -->
-          <td class="text-end font-monospace fw-semibold">${{ p.monto|floatformat:0|intcomma }}</td>
-
-          <!-- Acciones -->
-          <td class="text-center">
-            <div class="dropdown">
-              <button class="btn btn-sm btn-light border-0 p-0" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="ri-more-2-fill small text-secondary"></i>
-              </button>
-
-              <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
+        <td class="text-center d-none d-md-table-cell">
+          <div class="dropdown d-inline">
+            <button class="btn p-0 border-0 estado-pill-btn" data-bs-toggle="dropdown" data-bs-display="static">
+              <span class="estado-pill badge {{ p.estado_badge_class }}">{{ p.get_estado_display }}</span>
+              <i class="ri-arrow-down-s-line align-middle ms-1 small text-muted"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+              <li class="dropdown-header">Cambiar estado</li>
+              {% for value, label in p.allowed_states %}
                 <li>
-                  <a href="#"
-                    class="dropdown-item d-flex align-items-center gap-2 btn-ver-pedido"
-                    data-bs-toggle="modal" data-bs-target="#modalVerPedido"
-                    data-url="{% url 'pedido_detalle_modal' p.id %}">
-                    <i class="ri-eye-line text-secondary"></i>
-                    <span>Ver</span>
-                  </a>
-                </li>
-                <li>
-                  <a href="#"
-                    class="dropdown-item d-flex align-items-center gap-2 btn-editar-pedido"
-                    data-bs-toggle="modal" data-bs-target="#modalEditarPedido"
-                    data-url="{% url 'pedido_editar_modal' p.id %}">
-                    <i class="ri-edit-line text-secondary"></i>
-                    <span>Editar</span>
-                  </a>
-                </li>
-                <li><hr class="dropdown-divider"></li>
-                <li>
-                  <form method="post" action="{% url 'pedido_eliminar' p.id %}" class="form-eliminar-pedido">
+                  <form method="post" action="{% url 'pedido_cambiar_estado' p.id %}" class="px-2 py-1">
                     {% csrf_token %}
-                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
-                      <i class="ri-delete-bin-line"></i>
-                      <span>Eliminar</span>
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="estado" value="{{ value }}">
+                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2{% if value == p.estado %} active{% endif %}">
+                      {% if value == 'entregado' %}
+                        <i class="ri-check-double-line text-success"></i>
+                      {% elif value == 'cancelado' %}
+                        <i class="ri-close-circle-line text-danger"></i>
+                      {% elif value == 'en_ruta' %}
+                        <i class="ri-truck-line text-info"></i>
+                      {% elif value == 'armado' %}
+                        <i class="ri-tools-line text-warning"></i>
+                      {% elif value == 'factura' %}
+                        <i class="ri-file-list-3-line text-primary"></i>
+                      {% else %}
+                        <i class="ri-inbox-archive-line text-primary"></i>
+                      {% endif %}
+                      <span>{{ label }}</span>
                     </button>
                   </form>
                 </li>
-              </ul>
-            </div>
-          </td>
-        </tr>
-        {% endwith %}
+              {% empty %}
+                <li><span class="dropdown-item-text text-muted">Sin transiciones</span></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </td>
+
+        <td class="text-nowrap d-none d-sm-table-cell text-muted">{{ p.fecha_creado|date:"d/m/Y H:i" }}</td>
+
+        <td class="text-end font-monospace fw-semibold">${{ p.monto|floatformat:0|intcomma }}</td>
+
+        <td class="text-center">
+          <div class="dropdown">
+            <button class="btn btn-sm btn-light border-0 p-0" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="ri-more-2-fill small text-secondary"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
+              <li>
+                <a href="#" class="dropdown-item d-flex align-items-center gap-2 btn-ver-pedido"
+                   data-bs-toggle="modal" data-bs-target="#modalVerPedido"
+                   data-url="{% url 'pedido_detalle_modal' p.id %}">
+                  <i class="ri-eye-line text-secondary"></i>
+                  <span>Ver</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="dropdown-item d-flex align-items-center gap-2 btn-editar-pedido"
+                   data-bs-toggle="modal" data-bs-target="#modalEditarPedido"
+                   data-url="{% url 'pedido_editar_modal' p.id %}">
+                  <i class="ri-edit-line text-secondary"></i>
+                  <span>Editar</span>
+                </a>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <form method="post" action="{% url 'pedido_eliminar' p.id %}" class="form-eliminar-pedido">
+                  {% csrf_token %}
+                  <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
+                    <i class="ri-delete-bin-line"></i>
+                    <span>Eliminar</span>
+                  </button>
+                </form>
+              </li>
+            </ul>
+          </div>
+        </td>
+      </tr>
       {% empty %}
-        <tr>
-          <td colspan="6" class="text-center py-4 text-muted">No hay pedidos que coincidan con el filtro.</td>
-        </tr>
+      <tr>
+        <td colspan="7" class="text-center py-4 text-muted">No hay pedidos que coincidan con el filtro.</td>
+      </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+
 
 {% if page_obj %}
   <div class="card-footer bg-white border-0 mt-3">
@@ -685,59 +714,69 @@
         <div class="modal-body">
           <div class="row g-2 mb-2">
 
-          <!-- Cliente con buscador dentro del dropdown -->
-          <div class="col-md-6">
-            <label class="form-label small">Cliente</label>
-            <div class="dropdown w-100" id="clienteDropdown">
-              <button
-                class="btn w-100 text-start d-flex justify-content-between align-items-center border form-select-custom"
-                type="button"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-                id="clienteDropdownBtn"
-              >
-                <span id="clienteSeleccionado" class="text-truncate flex-grow-1">Seleccionar cliente...</span>
-                <i class="ri-arrow-down-s-line ms-2"></i>
-              </button>
+            <!-- Cliente con buscador dentro del dropdown -->
+            <div class="col-md-6">
+              <label class="form-label small">Cliente</label>
+              <div class="dropdown w-100" id="clienteDropdown">
+                <button
+                  class="btn w-100 text-start d-flex justify-content-between align-items-center border form-select-custom"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                  id="clienteDropdownBtn"
+                >
+                  <span id="clienteSeleccionado" class="text-truncate flex-grow-1">Seleccionar cliente...</span>
+                  <i class="ri-arrow-down-s-line ms-2"></i>
+                </button>
 
-              <ul class="dropdown-menu w-100 shadow-sm p-2" style="max-height:300px; overflow:auto;">
-                <li class="mb-2">
-                  <input
-                    id="buscadorCliente"
-                    type="text"
-                    class="form-control form-control-sm"
-                    placeholder="Buscar cliente..."
-                    autocomplete="off"
-                  >
-                </li>
-                <li><hr class="dropdown-divider"></li>
-
-                {% for c in form_crear.fields.cliente.queryset %}
-                  <li>
-                    <button
-                      type="button"
-                      class="dropdown-item text-truncate cliente-opcion"
-                      data-id="{{ c.id }}"
-                      title="{{ c.nombre }}"
+                <ul class="dropdown-menu w-100 shadow-sm p-2" style="max-height:300px; overflow:auto;">
+                  <li class="mb-2">
+                    <input
+                      id="buscadorCliente"
+                      type="text"
+                      class="form-control form-control-sm"
+                      placeholder="Buscar cliente..."
+                      autocomplete="off"
                     >
-                      {{ c.nombre }}
-                    </button>
                   </li>
-                {% empty %}
-                  <li>
-                    <span class="dropdown-item-text text-muted small">Sin clientes disponibles</span>
-                  </li>
-                {% endfor %}
-              </ul>
+                  <li><hr class="dropdown-divider"></li>
+
+                  {% for c in form_crear.fields.cliente.queryset %}
+                    <li>
+                      <button
+                        type="button"
+                        class="dropdown-item text-truncate cliente-opcion"
+                        data-id="{{ c.id }}"
+                        title="{{ c.nombre }}"
+                      >
+                        {{ c.nombre }}
+                      </button>
+                    </li>
+                  {% empty %}
+                    <li>
+                      <span class="dropdown-item-text text-muted small">Sin clientes disponibles</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              </div>
+              <!-- Campo real oculto -->
+              <input type="hidden" name="cliente" id="id_cliente_hidden">
             </div>
-            <!-- Campo real oculto -->
-            <input type="hidden" name="cliente" id="id_cliente_hidden">
-          </div>
 
             <!-- Estado -->
             <div class="col-md-3">
               <label class="form-label small">Estado</label>
               {{ form_crear.estado }}
+            </div>
+
+            <!-- FACTURA: Nº y Fecha (se muestran solo en estados que lo requieren) -->
+            <div class="col-md-3 js-factura-field">
+              <label class="form-label small">N° Factura</label>
+              {{ form_crear.factura_numero }}
+            </div>
+            <div class="col-md-3 js-factura-field">
+              <label class="form-label small">Fecha factura</label>
+              {{ form_crear.fecha_factura }}
             </div>
 
             <!-- Notas -->
@@ -811,6 +850,7 @@
   </div>
 </div>
 
+
 <!-- Modal: Ver Pedido (se carga por AJAX) -->
 <div class="modal fade" id="modalVerPedido" tabindex="-1" aria-labelledby="modalVerPedidoLabel" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -829,210 +869,348 @@
   </div>
 </div>
 
-<!-- 1) Mensajes + Modal CREAR (formset con renumeración) -->
+<!-- 1) Mensajes + Modal CREAR (Factura SIEMPRE visible + formset con renumeración) -->
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  // --- Mensajes ---
+  // --- Mensajes (autocierre) ---
   document.querySelectorAll('#messages .alert').forEach(function (a) {
     setTimeout(function(){ bootstrap.Alert.getOrCreateInstance(a).close(); }, 4000);
   });
 
-  // --- Tooltips delegados (evita el tooltip nativo y funciona en elementos futuros) ---
-  // Usa data-bs-title en lugar de title. Container en body para que no quede "pegado".
+  // --- Tooltips delegados ---
   const delegatedTooltips = new bootstrap.Tooltip(document.body, {
     selector: '[data-bs-toggle="tooltip"]',
     container: 'body'
   });
 
-  // --- Formset (CREAR) ---
-  const tbody = document.getElementById("items-tbody");
-  const addBtn = document.getElementById("add-item");
-  const totalForms = document.querySelector('input[name="items-TOTAL_FORMS"]');
-  // 👇 Debe coincidir con el <script id="productos-data"> del modal CREAR
-  const productosDataEl = document.getElementById("productos-data");
+  // =========================================================
+  //  Factura (CREAR) — SIEMPRE visible (opcional: required por estado)
+  // =========================================================
+  (function attachFacturaCrear(){
+    const modal = document.getElementById("modalCrearPedido");
+    if (!modal) return;
 
-  if (!tbody || !addBtn || !totalForms || !productosDataEl) return;
+    const REQ_FACTURA_ESTADOS = new Set(['factura','armado','enruta','entregado']);
 
-  const PRODUCTOS = JSON.parse(productosDataEl.textContent || "[]");
-  const P_MAP = {}; PRODUCTOS.forEach(p => { P_MAP[p.id] = p; });
+    function getEstadoSelect() {
+      return modal.querySelector('#id_estado')
+          || modal.querySelector('select[name="estado"]')
+          || modal.querySelector('select[id^="id_"][name="estado"]');
+    }
+    function normalizeState(str){
+      return (str || "").toString()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+        .toLowerCase().replace(/[\s_-]+/g,'');
+    }
+    function currentEstadoKey(selectEl){
+      if (!selectEl) return '';
+      const opt = selectEl.options[selectEl.selectedIndex];
+      const dataKey = opt?.getAttribute('data-estado') || '';
+      if (dataKey) return normalizeState(dataKey);
+      const val = (selectEl.value || '').trim();
+      if (/[a-zA-Z]/.test(val)) return normalizeState(val);
+      const label = opt?.textContent || opt?.innerText || '';
+      return normalizeState(label);
+    }
+    function applyFacturaFlags(){
+      const estadoSelect = getEstadoSelect();
+      const key = currentEstadoKey(estadoSelect);
 
-  const template = (() => {
-    const first = tbody.querySelector("tr.item-row");
-    return first ? first.cloneNode(true) : null;
+      const facturaWraps = modal.querySelectorAll('.js-factura-field');
+      const facturaInput = modal.querySelector('input[name="factura_numero"]');
+
+      // SIEMPRE visibles
+      facturaWraps.forEach(el => { if (el) el.style.display = ''; });
+
+      // Required opcional por estado
+      const shouldRequire = REQ_FACTURA_ESTADOS.has(key);
+      if (facturaInput) facturaInput.required = shouldRequire;
+    }
+    function initHandlers(){
+      const select = getEstadoSelect();
+      if (select){
+        select.removeEventListener('change', applyFacturaFlags);
+        select.addEventListener('change', applyFacturaFlags);
+      }
+      applyFacturaFlags();
+    }
+    initHandlers();
+    modal.addEventListener('shown.bs.modal', initHandlers);
   })();
 
-  // ---- Utilidades robustas de número/localización ----
-  function numberFromLocalized(value){
-    let s = (value ?? "").toString().trim();
-    if (!s) return 0;
-    const hasComma = s.includes(",");
-    const hasDot   = s.includes(".");
-    if (hasComma && hasDot){
-      s = s.replace(/\./g, "").replace(",", ".");
-    } else if (hasComma){
-      s = s.replace(",", ".");
-    }
-    const n = parseFloat(s);
-    return isNaN(n) ? 0 : n;
-  }
-  function sanitizeIntInput(input){
-    const n = Math.round(numberFromLocalized(input.value));
-    input.value = n > 0 ? String(n) : "";
-  }
+  // =========================================================
+  //  Formset de PRODUCTOS (CREAR) — unidad + precio + subtotal + SKU + etiqueta ×cantidad
+  // =========================================================
+  function initCrearProductosBlock() {
+    const modal = document.getElementById("modalCrearPedido");
+    if (!modal) return;
+    if (modal.dataset.prodInit === '1') return;
+    modal.dataset.prodInit = '1';
 
-  function renumerar() {
-    const rows = tbody.querySelectorAll("tr.item-row");
-    rows.forEach((row, idx) => {
-      row.querySelectorAll("input, select, textarea").forEach(el => {
-        if (el.name) el.name = el.name.replace(/items-\d+-/g, `items-${idx}-`);
-        if (el.id)   el.id   = el.id.replace(/id_items-\d+-/g, `id_items-${idx}-`);
+    const tbody = modal.querySelector("#items-tbody");
+    const addBtn = modal.querySelector("#add-item");
+    const totalForms = modal.querySelector('input[name="items-TOTAL_FORMS"]');
+    const productosDataEl = modal.querySelector("#productos-data");
+    if (!tbody || !addBtn || !totalForms || !productosDataEl) return;
+
+    const PRODUCTOS = JSON.parse(productosDataEl.textContent || "[]");
+
+    // id -> producto
+    const P_MAP = {};
+    PRODUCTOS.forEach(p => { P_MAP[String(p.id)] = p; });
+
+    const template = (() => {
+      const first = tbody.querySelector("tr.item-row");
+      return first ? first.cloneNode(true) : null;
+    })();
+
+    // ---- Utilidades número/localización ----
+    function numberFromLocalized(value){
+      let s = (value ?? "").toString().trim();
+      if (!s) return 0;
+      const hasComma = s.includes(","), hasDot = s.includes(".");
+      if (hasComma && hasDot){ s = s.replace(/\./g, "").replace(",", "."); }
+      else if (hasComma){ s = s.replace(",", "."); }
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : n;
+    }
+    function sanitizeIntInput(input){
+      const n = Math.round(numberFromLocalized(input.value));
+      input.value = n > 0 ? String(n) : "";
+    }
+
+    function renumerar() {
+      const rows = tbody.querySelectorAll("tr.item-row");
+      rows.forEach((row, idx) => {
+        row.querySelectorAll("input, select, textarea").forEach(el => {
+          if (el.name) el.name = el.name.replace(/items-\d+-/g, `items-${idx}-`);
+          if (el.id)   el.id   = el.id.replace(/id_items-\d+-/g, `id_items-${idx}-`);
+        });
       });
-    });
-    totalForms.value = rows.length;  
-  }
+      totalForms.value = rows.length;
+    }
 
-  function resetRow(row){
-    row.querySelectorAll("input").forEach(i => { if (i.type !== "hidden") i.value = ""; });
-    row.querySelectorAll("select").forEach(s => { s.selectedIndex = 0; });
-    const u = row.querySelector(".item-unidad");    if (u) u.textContent = "—";
-    const st = row.querySelector(".item-subtotal"); if (st) st.textContent = "—";
-    const del = row.querySelector('input[type="checkbox"][name$="-DELETE"]'); if (del) del.checked = false;
-  }
+    function resetRow(row){
+      row.querySelectorAll("input").forEach(i => { if (i.type !== "hidden") i.value = ""; });
+      row.querySelectorAll("select").forEach(s => { s.selectedIndex = 0; });
+      const u  = row.querySelector(".item-unidad");    if (u)  u.textContent  = "—";
+      const st = row.querySelector(".item-subtotal");  if (st) st.textContent = "—";
+      const del = row.querySelector('input[type="checkbox"][name$="-DELETE"]'); if (del) del.checked = false;
+      const skuHint = row.querySelector(".sku-hint"); if (skuHint) skuHint.textContent = "";
+    }
 
-  // Dispone tooltips de Bootstrap en un nodo (si existieran)
-  function disposeTooltipsIn(root){
-    root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-      const tip = bootstrap.Tooltip.getInstance(el);
-      if (tip) {
-        try { tip.hide(); } catch(_) {}
-        tip.dispose();
+    function disposeTooltipsIn(root){
+      root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+        const tip = bootstrap.Tooltip.getInstance(el);
+        if (tip) { try { tip.hide(); } catch(_) {} tip.dispose(); }
+      });
+    }
+    function ensureTooltip(el, title){
+      if (!el) return;
+      const current = el.getAttribute('data-bs-title') || '';
+      if (current !== title) el.setAttribute('data-bs-title', title || '');
+      if (!el.hasAttribute('data-bs-toggle')) el.setAttribute('data-bs-toggle', 'tooltip');
+      let inst = bootstrap.Tooltip.getInstance(el);
+      if (!inst) inst = new bootstrap.Tooltip(el, {container:'body'});
+      inst.setContent({ '.tooltip-inner': title || '' });
+    }
+
+    // --- NUEVO: etiqueta corta para mostrar en el SELECT (Nombre… × cantidad)
+    function compactLabelFor(p, maxLen = 42) {
+      const nombre = (p?.nombre || "").trim();
+      const cant   = (p?.["unidad__cantidad"] ?? "").toString().trim(); // 1, 12, 25, 50…
+      const suffix = cant ? ` × ${cant}` : "";
+      let base = nombre;
+      if (base.length > maxLen) {
+        base = base.slice(0, maxLen - 1).trimEnd() + "…";
+      }
+      return base + suffix;
+    }
+
+    // Pinta las <option> con “Nombre… × cantidad” y tooltip largo en el SELECT
+    function applyProductLabeling(selectEl){
+      if (!selectEl) return;
+      selectEl.classList.add('producto-compact','form-select');
+
+      const options = Array.from(selectEl.options || []);
+      options.forEach(opt => {
+        const p = P_MAP[String(opt.value)];
+        if (!p) return;
+
+        // Texto visible corto con × cantidad
+        opt.textContent = compactLabelFor(p);
+
+        // Si esta opción está seleccionada, tooltip largo
+        if (selectEl.value == opt.value) {
+          const nombre = (p.nombre || '').trim();
+          const sku    = (p.sku || '').toString().trim();
+          const unidadTxt = p["unidad__nombre"]
+            ? (p["unidad__cantidad"] ? `${p["unidad__nombre"]} × ${p["unidad__cantidad"]}` : `${p["unidad__nombre"]}`)
+            : '';
+          const full = [nombre, sku ? `(${sku})` : '', unidadTxt].filter(Boolean).join(' ');
+          ensureTooltip(selectEl, full);
+        }
+      });
+    }
+
+    function addSkuHintIfMissing(row){
+      // Línea bajo el select para mostrar el SKU (sin romper el select)
+      const firstCell = row.querySelector('td:first-child');
+      if (!firstCell) return;
+      const select = firstCell.querySelector('select');
+      if (!select) return;
+      if (!firstCell.querySelector('.sku-hint')) {
+        const div = document.createElement('div');
+        div.className = 'sku-hint';
+        firstCell.appendChild(div);
+      }
+      firstCell.classList.add('producto-compact');
+    }
+
+    function addRow(){
+      let row;
+      if (template) { row = template.cloneNode(true); resetRow(row); }
+      else {
+        row = document.createElement("tr");
+        row.className = "item-row";
+        row.innerHTML = `
+          <td>
+            <select name="items-__idx__-producto" class="form-select"></select>
+            <div class="sku-hint"></div>
+          </td>
+          <td class="item-unidad text-muted small">—</td>
+          <td><input name="items-__idx__-cantidad" type="number" min="1" step="1" class="form-control"></td>
+          <td><input name="items-__idx__-precio_unitario" type="number" min="0" step="1" class="form-control"></td>
+          <td class="item-subtotal text-muted small">—</td>
+          <td>
+            <button type="button" class="btn btn-sm btn-link text-danger remove-item" data-bs-toggle="tooltip" data-bs-title="Quitar">
+              <i class="ri-close-circle-line"></i>
+            </button>
+          </td>
+        `;
+      }
+      const removeBtn = row.querySelector('.remove-item');
+      if (removeBtn) { new bootstrap.Tooltip(removeBtn, {container:'body'}); }
+      addSkuHintIfMissing(row);
+      const selectEl = row.querySelector('select[name$="-producto"]');
+      if (selectEl) applyProductLabeling(selectEl);
+
+      tbody.appendChild(row);
+      renumerar();
+    }
+
+    function removeRow(btn){
+      const row = btn.closest("tr.item-row");
+      if (!row) return;
+      disposeTooltipsIn(row);
+      row.remove();
+      renumerar();
+    }
+
+    // CAMBIO CLAVE: al cambiar de producto, setear unidad, precio, SKU y tooltip
+    function updateUnidadPrecioSkuYTooltip(row){
+      const sel = row.querySelector('select[name$="-producto"]');
+      const unidadCell  = row.querySelector(".item-unidad");
+      const precioInput = row.querySelector('input[name$="-precio_unitario"]');
+      const skuHint     = row.querySelector(".sku-hint");
+
+      const p = P_MAP[String(sel?.value || '')];
+
+      if (p){
+        // Unidad en la columna específica
+        const unidadTxt = p["unidad__nombre"]
+          ? (p["unidad__cantidad"] ? `${p["unidad__nombre"]} × ${p["unidad__cantidad"]}` : `${p["unidad__nombre"]}`)
+          : "—";
+        if (unidadCell) unidadCell.textContent = unidadTxt;
+
+        // Precio por defecto del producto
+        if (precioInput){
+          const pu = Number(p.precio ?? 0);
+          precioInput.value = pu ? Math.round(pu) : "";
+        }
+
+        // SKU debajo del select
+        if (skuHint){
+          const sku = (p.sku || '').toString().trim();
+          skuHint.textContent = sku ? `SKU: ${sku}` : '';
+        }
+
+        // Refresca etiqueta visible del SELECT con “Nombre… × cantidad”
+        if (sel){
+          applyProductLabeling(sel); // repinta opciones
+          const nombre = (p.nombre || '').trim();
+          const skuStr = (p.sku || '').toString().trim();
+          const full = [nombre, skuStr ? `(${skuStr})` : '', unidadTxt].filter(Boolean).join(' ');
+          ensureTooltip(sel, full);
+        }
+      } else {
+        if (unidadCell) unidadCell.textContent = "—";
+        if (precioInput) precioInput.value = "";
+        if (skuHint) skuHint.textContent = "";
+        if (sel) ensureTooltip(sel, '');
+      }
+
+      updateSubtotal(row);
+    }
+
+    function updateSubtotal(row){
+      const qtyInput = row.querySelector('input[name$="-cantidad"]');
+      const puInput  = row.querySelector('input[name$="-precio_unitario"]');
+      if (qtyInput) sanitizeIntInput(qtyInput);
+      if (puInput)  sanitizeIntInput(puInput);
+
+      const qty = numberFromLocalized(qtyInput?.value);
+      const pu  = numberFromLocalized(puInput?.value);
+      const st  = Math.round((isNaN(qty*pu) ? 0 : qty*pu));
+
+      const cell = row.querySelector(".item-subtotal");
+      if (cell) cell.textContent = st ? st.toLocaleString('es-CL', { maximumFractionDigits: 0 }) : "—";
+    }
+
+    function initExistingRows(){
+      tbody.querySelectorAll("tr.item-row").forEach(row => {
+        addSkuHintIfMissing(row);
+        const selectEl = row.querySelector('select[name$="-producto"]');
+        if (selectEl) applyProductLabeling(selectEl);
+
+        const precio = row.querySelector('input[name$="-precio_unitario"]');
+        const qty    = row.querySelector('input[name$="-cantidad"]');
+        if (precio) sanitizeIntInput(precio);
+        if (qty)    sanitizeIntInput(qty);
+
+        updateUnidadPrecioSkuYTooltip(row); // aplica unidad, precio y SKU iniciales
+        row.querySelectorAll('.remove-item').forEach(btn => new bootstrap.Tooltip(btn, {container:'body'}));
+      });
+    }
+
+    // Listeners
+    tbody.addEventListener("change", function(e){
+      if (e.target.matches('select[name$="-producto"]')) {
+        updateUnidadPrecioSkuYTooltip(e.target.closest("tr.item-row"));
       }
     });
-  }
-
-  function ensureTooltipAttrs(el){
-    // Si por alguna razón vino con title, lo migramos a data-bs-title y quitamos title (evita tooltip nativo)
-    if (el.hasAttribute('title')) {
-      el.setAttribute('data-bs-title', el.getAttribute('title') || '');
-      el.removeAttribute('title');
-    }
-    if (!el.hasAttribute('data-bs-toggle')) {
-      el.setAttribute('data-bs-toggle', 'tooltip');
-    }
-    // Si el tooltip ya estaba creado, actualiza el contenido
-    const inst = bootstrap.Tooltip.getInstance(el);
-    if (inst) { inst.setContent({ '.tooltip-inner': el.getAttribute('data-bs-title') || '' }); }
-  }
-
-  function addRow(){
-    let row;
-    if (template) { row = template.cloneNode(true); resetRow(row); }
-    else {
-      row = document.createElement("tr");
-      row.className = "item-row";
-      row.innerHTML = `
-        <td><select name="items-__idx__-producto" class="form-select"></select></td>
-        <td class="item-unidad text-muted small">—</td>
-        <td><input name="items-__idx__-cantidad" type="number" min="1" step="1" class="form-control"></td>
-        <td><input name="items-__idx__-precio_unitario" type="number" min="0" step="1" class="form-control"></td>
-        <td class="item-subtotal text-muted small">—</td>
-        <td>
-          <button type="button" class="btn btn-sm btn-link text-danger remove-item"
-                  data-bs-toggle="tooltip" data-bs-title="Quitar">
-            <i class="ri-close-circle-line"></i>
-          </button>
-        </td>
-      `;
-    }
-    // Asegura attrs de tooltip en el botón de quitar de la fila agregada
-    row.querySelectorAll('.remove-item').forEach(ensureTooltipAttrs);
-
-    tbody.appendChild(row);
-    renumerar();
-  }
-
-  function removeRow(btn){
-    const row = btn.closest("tr.item-row");
-    if (!row) return;
-    // Oculta y libera cualquier tooltip de Bootstrap en la fila
-    disposeTooltipsIn(row);
-    // Quita la fila
-    row.remove();
-    renumerar();
-  }
-
-  function updateUnidadYPrecio(row){
-    const sel = row.querySelector('select[name$="-producto"]');
-    const unidadCell  = row.querySelector(".item-unidad");
-    const precioInput = row.querySelector('input[name$="-precio_unitario"]');
-    const prodId = parseInt(sel?.value || "0", 10);
-    const p = P_MAP[prodId];
-
-    if (p){
-      const unidadTxt = p["unidad__nombre"]
-        ? `${p["unidad__nombre"]}${p["unidad__cantidad"] ? " (x"+p["unidad__cantidad"]+")" : ""}`
-        : "—";
-      if (unidadCell) unidadCell.textContent = unidadTxt;
-
-      if (precioInput && numberFromLocalized(precioInput.value) === 0){
-        const pu = Number(p.precio || 0);
-        precioInput.value = Math.round(pu);
+    tbody.addEventListener("input", function(e){
+      if (e.target.matches('input[name$="-cantidad"]') || e.target.matches('input[name$="-precio_unitario"]')) {
+        sanitizeIntInput(e.target);
+        updateSubtotal(e.target.closest("tr.item-row"));
       }
-    } else {
-      if (unidadCell) unidadCell.textContent = "—";
-    }
-    updateSubtotal(row);
-  }
-
-  function updateSubtotal(row){
-    const qtyInput = row.querySelector('input[name$="-cantidad"]');
-    const puInput  = row.querySelector('input[name$="-precio_unitario"]');
-    if (qtyInput) sanitizeIntInput(qtyInput);
-    if (puInput)  sanitizeIntInput(puInput);
-
-    const qty = numberFromLocalized(qtyInput?.value);
-    const pu  = numberFromLocalized(puInput?.value);
-    const st  = Math.round((isNaN(qty*pu) ? 0 : qty*pu));
-
-    const cell = row.querySelector(".item-subtotal");
-    if (cell) cell.textContent = st ? st.toLocaleString('es-CL', { maximumFractionDigits: 0 }) : "—";
-  }
-
-  function initExistingRows(){
-    tbody.querySelectorAll("tr.item-row").forEach(row => {
-      const precio = row.querySelector('input[name$="-precio_unitario"]');
-      const qty    = row.querySelector('input[name$="-cantidad"]');
-      if (precio) sanitizeIntInput(precio);
-      if (qty)    sanitizeIntInput(qty);
-      updateUnidadYPrecio(row);
-
-      // 🔒 Migrar cualquier title residual -> data-bs-title y asegurar data-bs-toggle
-      row.querySelectorAll('.remove-item').forEach(ensureTooltipAttrs);
     });
+    tbody.addEventListener("click", function(e){
+      const btn = e.target.closest(".remove-item");
+      if (btn) removeRow(btn);
+    });
+    addBtn.addEventListener("click", addRow);
+
+    // Inicializar filas renderizadas inicialmente
+    initExistingRows();
   }
 
-  // Listeners
-  tbody.addEventListener("change", function(e){
-    if (e.target.matches('select[name$="-producto"]')) {
-      updateUnidadYPrecio(e.target.closest("tr.item-row"));
-    }
-  });
-  tbody.addEventListener("input", function(e){
-    if (e.target.matches('input[name$="-cantidad"]') || e.target.matches('input[name$="-precio_unitario"]')) {
-      sanitizeIntInput(e.target);
-      updateSubtotal(e.target.closest("tr.item-row"));
-    }
-  });
-  tbody.addEventListener("click", function(e){
-    const btn = e.target.closest(".remove-item");
-    if (btn) removeRow(btn);
-  });
-  addBtn.addEventListener("click", addRow);
-
-  // Inicializa filas ya renderizadas
-  initExistingRows();
+  // Ejecuta ahora y también cuando se muestre el modal (por si el DOM cambia)
+  initCrearProductosBlock();
+  document.getElementById("modalCrearPedido")?.addEventListener('shown.bs.modal', initCrearProductosBlock);
 });
 </script>
+
 
 <!-- 2) Modal VER (carga por AJAX) -->
 <script>
@@ -1070,29 +1248,95 @@ document.addEventListener("DOMContentLoaded", function(){
   const modalContent = document.getElementById("modalEditarPedidoContent");
   if (!modalEl || !modalContent) return;
 
+  // Utilidad: YYYY-MM-DD local (para <input type="date">)
+  function todayISO(){
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth()+1).padStart(2,'0');
+    const day = String(d.getDate()).padStart(2,'0');
+    return `${y}-${m}-${day}`;
+  }
+
   // ---- Inicializador del modal EDITAR (se ejecuta después de inyectar el HTML) ----
   function initEditarPedido(){
     const tbody  = modalEl.querySelector("#edit-items-tbody");
     const addBtn = modalEl.querySelector("#edit-add-item");
 
-    const totalFormsEl   = modalEl.querySelector('input[name="items-TOTAL_FORMS"]');
+    const totalFormsEl    = modalEl.querySelector('input[name="items-TOTAL_FORMS"]');
     const productosDataEl = modalEl.querySelector("#productos-data-edit");
     if (!tbody || !totalFormsEl || !productosDataEl) return;
 
     const PRODUCTOS = JSON.parse(productosDataEl.textContent || "[]");
-    const P_MAP = {}; PRODUCTOS.forEach(p => { P_MAP[p.id] = p; });
+
+    // Map robusto: claves numéricas y string
+    const P_MAP = {};
+    PRODUCTOS.forEach(p => { P_MAP[p.id] = p; P_MAP[String(p.id)] = p; });
+
+    // ==========================
+    //  FACTURA (EDITAR) — SIEMPRE visible (required opcional) + fecha auto
+    // ==========================
+    (function initFacturaEditar(){
+      // Estados donde quieres que el Nº de factura sea obligatorio (opcional)
+      const REQ_FACTURA_ESTADOS = new Set(['factura','armado','enruta','entregado']);
+
+      const estadoSelect = modalEl.querySelector('select[name="estado"]');
+      const facturaWraps = modalEl.querySelectorAll('.js-factura-field');
+      const facturaInput = modalEl.querySelector('input[name="factura_numero"]');
+      const fechaInput   = modalEl.querySelector('input[name="fecha_factura"]');
+
+      function normalizeState(str){
+        return (str || "").toString()
+          .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+          .toLowerCase().replace(/[\s_-]+/g,'');
+      }
+      function currentEstadoKey(selectEl){
+        if (!selectEl) return '';
+        const opt = selectEl.options[selectEl.selectedIndex];
+        const dataKey = opt?.getAttribute('data-estado') || '';
+        if (dataKey) return normalizeState(dataKey);
+        const val = (selectEl.value || '').trim();
+        if (/[a-zA-Z]/.test(val)) return normalizeState(val);
+        const label = opt?.textContent || opt?.innerText || '';
+        return normalizeState(label);
+      }
+
+      // Siempre visibles; ajusta required por estado y AUTOINYECTA fecha si está vacía
+      function applyFacturaFlags(){
+        // Visibilidad fija
+        facturaWraps.forEach(el => { if (el) el.style.display = ''; });
+
+        // Required opcional por estado
+        const key = currentEstadoKey(estadoSelect);
+        const shouldRequire = REQ_FACTURA_ESTADOS.has(key);
+        if (facturaInput) facturaInput.required = shouldRequire;
+        // if (fechaInput)   fechaInput.required   = shouldRequire; // opcional
+
+        // ⚠️ Autoinyectar hoy si la fecha viene vacía (solo si no tiene valor)
+        if (fechaInput && !fechaInput.value){
+          fechaInput.value = todayISO();
+        }
+      }
+
+      if (estadoSelect){
+        estadoSelect.removeEventListener('change', applyFacturaFlags);
+        estadoSelect.addEventListener('change', function(){
+          applyFacturaFlags();
+          // Si el estado pasa a uno "relevante" y la fecha sigue vacía, coloca hoy
+          if (fechaInput && !fechaInput.value) fechaInput.value = todayISO();
+        });
+      }
+
+      // Al cargar el modal por primera vez
+      applyFacturaFlags();
+    })();
 
     // ---- Utilidades robustas de número/localización ----
     function numberFromLocalized(value){
       let s = (value ?? "").toString().trim();
       if (!s) return 0;
-      const hasComma = s.includes(",");
-      const hasDot   = s.includes(".");
-      if (hasComma && hasDot){
-        s = s.replace(/\./g, "").replace(",", ".");
-      } else if (hasComma){
-        s = s.replace(",", ".");
-      }
+      const hasComma = s.includes(","), hasDot = s.includes(".");
+      if (hasComma && hasDot){ s = s.replace(/\./g, "").replace(",", "."); }
+      else if (hasComma){ s = s.replace(",", "."); }
       const n = parseFloat(s);
       return isNaN(n) ? 0 : n;
     }
@@ -1169,7 +1413,7 @@ document.addEventListener("DOMContentLoaded", function(){
         delChk.disabled = false;
       }
 
-      // Asegurar espejo DELETE en el <form>
+      // Espejo DELETE en el <form>
       if (!form.querySelector(`input[type="hidden"][name="${delName}"]`)){
         const mirror = document.createElement('input');
         mirror.type  = 'hidden';
@@ -1178,7 +1422,7 @@ document.addEventListener("DOMContentLoaded", function(){
         form.appendChild(mirror);
       }
 
-      // Asegurar id del item en el <form> (por si el hidden original no viaja)
+      // Espejo id del item en el <form> (por si el hidden original no viaja)
       const idHidden = row.querySelector(`input[name="${idName}"]`);
       if (idHidden && idHidden.value && !form.querySelector(`input[type="hidden"][name="${idName}"]`)){
         const idMirror = document.createElement('input');
@@ -1188,7 +1432,7 @@ document.addEventListener("DOMContentLoaded", function(){
         form.appendChild(idMirror);
       }
 
-      // Deshabilitar todos los inputs de la fila excepto id y DELETE
+      // Deshabilitar inputs de la fila excepto id y DELETE
       row.querySelectorAll("input, select, textarea").forEach(el => {
         const keep = el.name === delName || el.name === idName;
         if (!keep) el.disabled = true;
@@ -1214,12 +1458,13 @@ document.addEventListener("DOMContentLoaded", function(){
       }
     }
 
+    // Al cambiar de producto, SIEMPRE setear precio del producto y recalcular
     function updateUnidadYPrecio(row){
       const sel = row.querySelector('select[name$="-producto"]');
       const unidadCell  = row.querySelector(".item-unidad");
       const precioInput = row.querySelector('input[name$="-precio_unitario"]');
-      const prodId = parseInt(sel?.value || "0", 10);
-      const p = P_MAP[prodId];
+      const prodKey = sel ? sel.value : "";
+      const p = P_MAP[prodKey];
 
       if (p){
         const unidadTxt = p["unidad__nombre"]
@@ -1227,12 +1472,14 @@ document.addEventListener("DOMContentLoaded", function(){
           : "—";
         if (unidadCell) unidadCell.textContent = unidadTxt;
 
-        if (precioInput && numberFromLocalized(precioInput.value) === 0){
-          const pu = Number(p.precio || 0);
-          precioInput.value = Math.round(pu);
+        // SIEMPRE establecer el precio del producto seleccionado
+        if (precioInput){
+          const pu = Number(p.precio ?? 0);
+          precioInput.value = pu ? Math.round(pu) : ""; // vacío si no hay precio definido
         }
       } else {
-        if (unidadCell) unidadCell.textContent = "—";
+        if (unidadCell)  unidadCell.textContent = "—";
+        if (precioInput) precioInput.value = "";
       }
       updateSubtotal(row);
     }
@@ -1252,12 +1499,18 @@ document.addEventListener("DOMContentLoaded", function(){
     }
 
     function initExistingRows(){
+      // Si la fecha está vacía al cargar, inyecta hoy (segundo blindaje)
+      const fechaInputInit = modalEl.querySelector('input[name="fecha_factura"]');
+      if (fechaInputInit && !fechaInputInit.value){
+        fechaInputInit.value = todayISO();
+      }
+
       tbody.querySelectorAll("tr.item-row").forEach(row => {
         const precio = row.querySelector('input[name$="-precio_unitario"]');
         const qty    = row.querySelector('input[name$="-cantidad"]');
         if (precio) sanitizeIntInput(precio);
         if (qty)    sanitizeIntInput(qty);
-        updateUnidadYPrecio(row);
+        updateUnidadYPrecio(row); // aplica unidad y precio del producto actual
       });
     }
 
@@ -1285,8 +1538,6 @@ document.addEventListener("DOMContentLoaded", function(){
     modalEl.addEventListener("submit", function(ev){
       const form = ev.target.closest("#formEditarPedido");
       if (!form) return;
-
-      // para cada fila oculta (marcada a borrar), garantizamos DELETE e id en el form
       tbody.querySelectorAll("tr.item-row.d-none").forEach(row => {
         ensureDeleteInputsForRow(row);
       });
@@ -1423,12 +1674,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  // El modal de editar suele tener id="modalEditarPedido"
+  // ==========================
+  //  Modal EDITAR (cliente)
+  // ==========================
   const modalEl = document.getElementById("modalEditarPedido");
-  if (!modalEl) return;
 
   const initEditClienteDropdown = () => {
-    const wrap = modalEl.querySelector("#clienteDropdownEdit");
+    if (!modalEl) return;
+
+    const wrap     = modalEl.querySelector("#clienteDropdownEdit");
     if (!wrap) return;
 
     const btn      = wrap.querySelector("#clienteDropdownBtnEdit");
@@ -1466,12 +1720,157 @@ document.addEventListener("DOMContentLoaded", function () {
     wrap.addEventListener("shown.bs.dropdown", () => {
       buscador.value = "";
       opciones.forEach(opt => opt.style.display = "");
-      buscador.focus();
+      buscador.focus({ preventScroll: true });
     });
   };
 
-  // Si el modal se carga por AJAX, espera a que se muestre para bindear
-  modalEl.addEventListener("shown.bs.modal", initEditClienteDropdown, { once: true });
+  if (modalEl) {
+    // Si el modal se carga por AJAX, espera a que se muestre para bindear
+    modalEl.addEventListener("shown.bs.modal", initEditClienteDropdown, { once: true });
+  }
+
+  // ==========================================
+  //  Cambio de ESTADO desde la tabla (externo)
+  // ==========================================
+
+  const ESTADOS_CON_FACTURA = new Set(["factura","armado","enruta","entregado"]);
+
+  function normalizeState(str){
+    return (str || "")
+      .toString()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'') // sin tildes
+      .toLowerCase()
+      .replace(/[\s_-]+/g,''); // sin espacios/guiones/underscores
+  }
+
+  // Intenta derivar la clave del estado desde data-attrs o texto del item
+  function estadoKeyFromItem(item){
+    // preferencia: data-estado / data-value / value / texto
+    const raw =
+      item.dataset.estado ??
+      item.dataset.value ??
+      item.getAttribute("value") ??
+      item.textContent ??
+      "";
+    return normalizeState(raw);
+  }
+
+  // Helper: CSRF desde cookie (Django)
+  function getCookie(name) {
+    const m = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+    return m ? decodeURIComponent(m.pop()) : null;
+  }
+
+  // Abre modal editar, pre-selecciona estado y enfoca factura
+  function abrirModalParaFactura(estadoKey) {
+    if (!modalEl) return;
+    try {
+      // 1) Selecciona el <select> correcto de estado
+      const estadoInput =
+        modalEl.querySelector('#id_estado') ||
+        modalEl.querySelector('select[name="estado"]') ||
+        modalEl.querySelector('select[id^="id_"][name="estado"]');
+
+      if (estadoInput) {
+        // Busca una opción cuyo "key normalizado" calce con estadoKey
+        let matchedValue = null;
+        for (const opt of estadoInput.options) {
+          const dataKey = opt.getAttribute('data-estado');
+          const cand =
+            dataKey ? normalizeState(dataKey) :
+            /[a-zA-Z]/.test(opt.value) ? normalizeState(opt.value) :
+            normalizeState(opt.textContent || opt.innerText || "");
+          if (cand === estadoKey) { matchedValue = opt.value; break; }
+        }
+        if (matchedValue !== null) {
+          estadoInput.value = matchedValue;
+          estadoInput.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+
+      // 2) Enfoca el input de factura (cubre ambos casos de naming)
+      const facInput =
+        modalEl.querySelector('input[name="factura_numero"]') ||
+        modalEl.querySelector('#id_factura');
+
+      const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modalEl.addEventListener("shown.bs.modal", () => {
+        facInput && facInput.focus({ preventScroll: true });
+      }, { once: true });
+      bsModal.show();
+    } catch (e) {
+      console.error("No se pudo abrir modal para ingresar factura:", e);
+    }
+  }
+
+  // Delegación de clicks: items de estado en la tabla externa
+  document.addEventListener("click", async function (ev) {
+    const item = ev.target.closest(".js-cambiar-estado");
+    if (!item) return;
+
+    ev.preventDefault();
+
+    const key = estadoKeyFromItem(item);        // <- clave normalizada
+    const menu = item.closest(".dropdown-menu");
+    const pedidoId = (item.dataset.pedidoId || (menu && menu.dataset.pedidoId) || "").trim();
+    const postUrl  = (item.dataset.postUrl  || (menu && menu.dataset.postUrl)  || "").trim();
+
+    if (!key || !pedidoId) {
+      console.warn("Faltan datos para cambiar estado (estado/pedidoId).");
+      return;
+    }
+
+    // Buscar si la fila ya tiene factura
+    const row = item.closest("tr") || document.querySelector(`[data-pedido-row="${pedidoId}"]`);
+    // data-factura puede ser "0"/""/null cuando no hay
+    const facturaActual = (row && row.getAttribute("data-factura")) ?? "";
+    const tieneFactura = String(facturaActual).trim().length > 0;
+
+    // Si el estado requiere factura y no hay → abrir modal
+    if (ESTADOS_CON_FACTURA.has(key) && !tieneFactura) {
+      abrirModalParaFactura(key);
+      return;
+    }
+
+    // Si no requiere factura (o ya existe), POST normal
+    const csrf = getCookie("csrftoken");
+    const url = postUrl || (menu ? menu.getAttribute("data-post-url") : "") || "/pedidos/editar/estado/"; // Ajusta fallback
+
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRFToken": csrf || "",
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+        },
+        body: new URLSearchParams({
+          pedido_id: pedidoId,
+          // Envía el valor crudo esperado por tu backend:
+          estado: item.dataset.estado || item.dataset.value || item.textContent.trim()
+        })
+      });
+
+      if (!resp.ok) {
+        const text = await resp.text();
+        console.error("Error al cambiar estado:", text);
+        if (/Debes indicar el numero de factura|Debes indicar el número de factura/i.test(text)) {
+          abrirModalParaFactura(key);
+          return;
+        }
+        alert("No se pudo cambiar el estado. Intenta nuevamente.");
+        return;
+      }
+
+      window.location.reload();
+
+    } catch (err) {
+      console.error("Fallo en petición de cambio de estado:", err);
+      alert("Error de red al cambiar el estado.");
+    }
+  });
 });
 </script>
+
+
 {% endblock %}

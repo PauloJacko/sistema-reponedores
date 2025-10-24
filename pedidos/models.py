@@ -42,6 +42,13 @@ class Pedido(models.Model):
     numero = models.CharField(max_length=20, unique=True, blank=True)
     cliente = models.ForeignKey("core.Cliente", on_delete=models.PROTECT, related_name="pedidos", null=True, blank=True)
     estado = models.CharField(max_length=20, choices=PedidoEstados.CHOICES, default=PedidoEstados.RECIBIDO)
+
+    factura_numero = models.PositiveIntegerField(
+        null=True, blank=True, unique=True, db_index=True,
+        help_text="Folio/Num. de factura (opcional, único si se define)."
+    )
+    fecha_factura = models.DateField(null=True, blank=True, help_text="Fecha de la factura (opcional).")
+
     monto  = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     fecha_creado  = models.DateTimeField(default=timezone.now)
     fecha_actualizado = models.DateTimeField(auto_now=True)
@@ -51,7 +58,9 @@ class Pedido(models.Model):
         ordering = ["-fecha_creado"]
 
     def __str__(self):
-        return f"#{self.numero or '—'} - {self.cliente.nombre if self.cliente_id else '—'}"
+        cli = self.cliente.nombre if self.cliente_id else "—"
+        fac = f" • Factura #{self.factura_numero}" if self.factura_numero else ""
+        return f"#{self.numero or '—'} - {cli}{fac}"
 
     def save(self, *args, **kwargs):
         creating = self._state.adding
@@ -65,15 +74,45 @@ class Pedido(models.Model):
             return True
         return nuevo_estado in PedidoEstados.GRAPH.get(self.estado, set())
 
-    def change_estado(self, nuevo_estado: str, nota: str = ""):
+    def change_estado(self, nuevo_estado: str, nota: str = "", *, factura_numero=None, fecha_factura=None):
+
         if not self.can_change_to(nuevo_estado):
-            raise ValidationError(f"No se puede cambiar de '{self.estado}' a '{nuevo_estado}'.")
+            raise ValidationError(...)
+
+        requiere_factura = nuevo_estado in {
+            PedidoEstados.FACTURA, PedidoEstados.ARMADO,
+            PedidoEstados.EN_RUTA, PedidoEstados.ENTREGADO
+        }
+
+        # ✅ Refrescar desde BD para tener el valor real antes de validar
+        self.refresh_from_db(fields=['factura_numero', 'fecha_factura'])
+
+        if requiere_factura:
+            if not self.factura_numero and not factura_numero:
+                raise ValidationError("Debes indicar el número de factura antes de continuar.")
+
+
+        # Si nos entregan el folio al momento del cambio, lo guardamos
+        if factura_numero is not None:
+            self.set_factura(factura_numero, fecha=fecha_factura, save=False)
+
         anterior = self.estado
         self.estado = nuevo_estado
-        self.save(update_fields=["estado", "fecha_actualizado"])
+        self.save(update_fields=["estado", "factura_numero", "fecha_factura", "fecha_actualizado"])
         PedidoHistorial.objects.create(
             pedido=self, estado_anterior=anterior, estado_nuevo=nuevo_estado, nota=nota
         )
+
+    def set_factura(self, numero: int, fecha=None, save=True):
+        if numero is None:
+            # Permite limpiar (no recomendado si ya está en FACTURA+)
+            self.factura_numero = None
+            self.fecha_factura = None
+        else:
+            self.factura_numero = int(numero)
+            self.fecha_factura = (fecha or timezone.now().date())
+        if save:
+            self.save(update_fields=["factura_numero", "fecha_factura", "fecha_actualizado"])
 
     def recalc_monto(self, save=True):
         total = Decimal("0.00")
@@ -101,11 +140,14 @@ class PedidoItem(models.Model):
     producto = models.ForeignKey("core.Producto", on_delete=models.PROTECT, related_name="pedido_items")
     cantidad = models.PositiveIntegerField(validators=[MinValueValidator(1)], default=1)
     precio_unitario = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)], default=0)
+
     class Meta:
         ordering = ["id"]
+
     @property
     def subtotal(self):
         return (self.precio_unitario or 0) * self.cantidad
+
     def __str__(self):
         return f"{self.producto} x {self.cantidad}"
 
@@ -116,12 +158,12 @@ class PedidoHistorial(models.Model):
     estado_nuevo    = models.CharField(max_length=20, choices=PedidoEstados.CHOICES)
     nota  = models.TextField(blank=True, null=True)
     fecha = models.DateTimeField(default=timezone.now)
+
     class Meta:
         ordering = ["-fecha"]
 
 
 def pedido_adjunto_upload_to(instance, filename):
-    # pedidos/adjuntos/<año>/<mes>/P-000123__filename.ext
     base, ext = os.path.splitext(filename)
     num = instance.pedido.numero or f"pedido_{instance.pedido_id}"
     return f"pedidos/adjuntos/{instance.subido_en.year}/{instance.subido_en.month:02d}/{num}__{base}{ext}"

@@ -4,24 +4,27 @@ from django.shortcuts import redirect
 from django.contrib.auth.decorators import login_required
 from .models import Usuario
 
-def role_required(roles: list[str], solo_interno: bool = True):
+
+def role_required(roles: list[str], solo_interno: bool = False):
     """
-    Requiere login, que exista perfil activo y (opcional) que sea interno,
-    y que el rol esté dentro de `roles` (case-insensitive).
+    Requiere login, que exista perfil activo, y que el rol esté dentro de `roles` (case-insensitive).
+    Si `solo_interno=True`, restringe a usuarios con tipo_vinculo='interno'.
+    Si `solo_interno=False`, permite tanto internos como externos.
     """
     def decorator(view_func):
         @login_required
         @wraps(view_func)
         def _wrapped(request, *args, **kwargs):
             u = request.user
-            # Superuser siempre pasa
             if u.is_superuser:
                 return view_func(request, *args, **kwargs)
 
-            perfil = (Usuario.objects
-                      .filter(correo__iexact=u.email)
-                      .select_related("rol")
-                      .first())
+            perfil = (
+                Usuario.objects
+                .filter(correo__iexact=u.email)
+                .select_related("rol")
+                .first()
+            )
             if not perfil:
                 messages.error(request, "No se encontró un perfil asociado a tu correo.")
                 return redirect("login")
@@ -30,13 +33,14 @@ def role_required(roles: list[str], solo_interno: bool = True):
                 messages.error(request, "Tu perfil está inactivo. Contacta al administrador.")
                 return redirect("login")
 
-            if solo_interno and (perfil.tipo_vinculo or "").strip().lower() != "interno":
+            tipo = (perfil.tipo_vinculo or "").strip().lower()
+            if solo_interno and tipo != "interno":
                 messages.error(request, "Solo los usuarios internos pueden acceder a esta sección.")
                 return redirect("login")
 
             rol = (perfil.rol.nombre or "").strip().lower()
-            rol_permitido = any(rol == r.strip().lower() for r in roles)
-            if not rol_permitido:
+            roles_permitidos = [r.strip().lower() for r in roles]
+            if rol not in roles_permitidos:
                 messages.error(request, "No tienes permiso para acceder a esta sección.")
                 return redirect("login")
 

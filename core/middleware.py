@@ -72,3 +72,4 @@ class RoleRouteGuardMiddleware:
                 return redirect("reposicion")
 
         return self.get_response(request)
+

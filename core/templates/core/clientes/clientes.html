@@ -212,51 +212,66 @@
                           data-bs-toggle="dropdown" aria-expanded="false" title="Acciones">
                     <i class="ri-more-2-fill"></i>
                   </button>
-                  <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm rounded-3 border-0 py-2">
+
+                    <!-- Ver cliente -->
                     <li>
                       <button type="button"
-                              class="dropdown-item small d-flex align-items-center gap-2 js-btn-ver"
+                              class="dropdown-item d-flex align-items-center gap-2 small js-btn-ver"
                               data-bs-toggle="modal" data-bs-target="#modalVerCliente"
                               data-id="{{ c.id }}"
-                              data-nombre="{{ c.nombre|escape }}"
-                              data-activo-label="{% if c.activo %}Sí{% else %}No{% endif %}"
+                              data-rut="{{ c.rut|default_if_none:'' }}"
+                              data-rutfmt="{{ c.rut_formateado|default_if_none:'' }}"
+                              data-nombre="{{ c.nombre|escapejs }}"
+                              data-activo="{{ c.activo|yesno:'1,0' }}"
                               data-creado="{{ c.creado_en|date:'d/m/Y H:i' }}"
-                              data-actualizado="{{ c.actualizado_en|date:'d/m/Y H:i' }}"
-                              data-suc-count="{{ c.sucursales.count }}">
-                        <i class="ri-eye-line"></i> Ver
+                              data-actualizado="{{ c.actualizado_en|date:'d/m/Y H:i' }}">
+                        <i class="ri-eye-line text-secondary"></i>
+                        Ver cliente
                       </button>
                     </li>
 
+                    <!-- Editar cliente -->
                     <li>
                       <button type="button"
-                              class="dropdown-item small d-flex align-items-center gap-2 js-btn-editar"
+                              class="dropdown-item d-flex align-items-center gap-2 small js-btn-editar"
                               data-bs-toggle="modal" data-bs-target="#modalEditarCliente"
-                              data-edit-url="{% url 'cliente_editar' c.id %}"
                               data-id="{{ c.id }}"
-                              data-nombre="{{ c.nombre|escape }}"
-                              data-activo="{{ c.activo|yesno:'1,0' }}">
-                        <i class="ri-pencil-line"></i> Editar
+                              data-edit-url="{% url 'cliente_editar' c.id %}"
+                              data-rut="{{ c.rut|default_if_none:'' }}"
+                              data-rutfmt="{{ c.rut_formateado|default_if_none:'' }}"
+                              data-nombre="{{ c.nombre|escapejs }}"
+                              data-activo="{{ c.activo|yesno:'1,0' }}"
+                              data-creado="{{ c.creado_en|date:'d/m/Y H:i' }}"
+                              data-actualizado="{{ c.actualizado_en|date:'d/m/Y H:i' }}">
+                        <i class="ri-pencil-line text-primary"></i>
+                        Editar cliente
                       </button>
                     </li>
 
+                    <!-- Gestionar sucursales -->
                     <li>
                       <button type="button"
-                              class="dropdown-item small d-flex align-items-center gap-2 js-btn-sucursales"
+                              class="dropdown-item d-flex align-items-center gap-2 small js-btn-sucursales"
                               data-bs-toggle="modal" data-bs-target="#modalSucursales"
                               data-id="{{ c.id }}"
                               data-nombre="{{ c.nombre|escape }}">
-                        <i class="ri-home-6-line"></i> Gestionar sucursales
+                        <i class="ri-home-6-line text-warning"></i>
+                        Gestionar sucursales
                       </button>
                     </li>
 
-                    <li><hr class="dropdown-divider"></li>
+                    <li><hr class="dropdown-divider my-1"></li>
 
+                    <!-- Eliminar cliente -->
                     <li>
                       <form method="post" action="{% url 'cliente_eliminar' c.id %}" class="d-inline js-eliminar-cliente-form">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button type="submit" class="dropdown-item small d-flex align-items-center gap-2 text-danger">
-                          <i class="ri-delete-bin-line"></i> Eliminar
+                        <button type="submit"
+                                class="dropdown-item d-flex align-items-center gap-2 small text-danger">
+                          <i class="ri-delete-bin-line"></i>
+                          Eliminar cliente
                         </button>
                       </form>
                     </li>
@@ -329,12 +344,11 @@
 
 {# ===================== MODALES ===================== #}
 
-<!-- Modal: Crear cliente (versión minimalista) -->
+<!-- Modal: Crear cliente -->
 <div class="modal fade" id="modalCrearCliente" tabindex="-1" aria-labelledby="modalCrearClienteLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content rounded-4 border-0 shadow">
 
-      <!-- Header -->
       <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
         <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalCrearClienteLabel">
           <i class="ri-user-add-line text-warning"></i>
@@ -343,29 +357,37 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
-      <!-- Form -->
       <form id="formCrearCliente" method="post" action="{% url 'cliente_crear' %}" novalidate>
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
 
-        <!-- Body -->
         <div class="modal-body py-3">
+          <!-- 🔹 NUEVO: RUT -->
+          <div class="mb-3">
+            <label for="crearRut" class="form-label small mb-1">RUT</label>
+            <input
+              id="crearRut" name="rut" type="text" inputmode="text"
+              class="form-control" maxlength="12" required
+              placeholder="12.345.678-5"
+              pattern="^(\d{1,2}\.?\d{3}\.?\d{3}-?[0-9Kk])$"
+              title="Formato válido: 12.345.678-5 (se acepta con o sin puntos/guion)">
+            <div class="form-text">Se valida el dígito verificador. Se almacena sin puntos ni guion.</div>
+          </div>
+
           <div class="mb-3">
             <label for="crearNombre" class="form-label small mb-1">Nombre</label>
             <input id="crearNombre" name="nombre" type="text" class="form-control" maxlength="100" required>
           </div>
+
           <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" name="activo" id="crearActivo" checked>
             <label class="form-check-label" for="crearActivo">Activo</label>
           </div>
         </div>
 
-        <!-- Footer -->
         <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-          <button type="submit" class="btn btn-warning text-dark">
-            Crear
-          </button>
+          <button type="submit" class="btn btn-warning text-dark">Crear</button>
         </div>
       </form>
     </div>
@@ -373,12 +395,11 @@
 </div>
 
 
-<!-- Modal: Ver cliente (2 columnas: datos izquierda / sucursales derecha) -->
+<!-- Modal: Ver cliente -->
 <div class="modal fade" id="modalVerCliente" tabindex="-1" aria-labelledby="modalVerClienteLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content rounded-4 border-0 shadow">
 
-      <!-- Header -->
       <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-3">
         <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="modalVerClienteLabel">
           <i class="ri-eye-line text-warning"></i>
@@ -387,12 +408,17 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
-      <!-- Body -->
       <div class="modal-body py-3">
         <div class="row g-4">
 
           <!-- Columna izquierda: datos -->
           <div class="col-12 col-lg-6">
+            <!-- 🔹 NUEVO: RUT -->
+            <div class="mb-3">
+              <small class="text-muted d-block">RUT</small>
+              <div id="verRut" class="fw-semibold">—</div>
+            </div>
+
             <div class="mb-3">
               <small class="text-muted d-block">Nombre</small>
               <div id="verNombre" class="fw-semibold">—</div>
@@ -419,14 +445,11 @@
 
           <!-- Columna derecha: sucursales -->
           <div class="col-12 col-lg-6">
-            <!-- Línea divisoria solo visible en móvil -->
             <hr class="d-lg-none my-2 text-body-tertiary opacity-25">
             <div class="mb-2">
               <small class="text-muted d-block">Sucursales</small>
             </div>
-
             <div id="verSucursales" class="small">
-              <!-- Se rellena dinámicamente -->
               <span class="text-body-secondary">—</span>
             </div>
           </div>
@@ -434,15 +457,13 @@
         </div>
       </div>
 
-      <!-- Footer -->
       <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
-        <button type="button" class="btn btn-warning text-dark" data-bs-dismiss="modal">
-          Cerrar
-        </button>
+        <button type="button" class="btn btn-warning text-dark" data-bs-dismiss="modal">Cerrar</button>
       </div>
     </div>
   </div>
 </div>
+
 
 
 <!-- Modal: SUCURSAL -->
@@ -655,7 +676,7 @@
   </div>
 </div>
 
-<!-- Modal: Editar cliente (sin cambios de lógica) -->
+<!-- Modal: Editar cliente -->
 <div class="modal fade" id="modalEditarCliente" tabindex="-1" aria-labelledby="modalEditarClienteLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content rounded-4 border-0 shadow">
@@ -672,6 +693,16 @@
         <input type="hidden" name="next" value="{{ request.get_full_path }}"/>
 
         <div class="modal-body py-3">
+          <!-- 🔹 NUEVO: RUT -->
+          <div class="mb-3">
+            <label for="editRut" class="form-label small mb-1">RUT</label>
+            <input
+              name="rut" id="editRut" type="text" class="form-control"
+              maxlength="12" required placeholder="12.345.678-5"
+              pattern="^(\d{1,2}\.?\d{3}\.?\d{3}-?[0-9Kk])$"
+              title="Formato válido: 12.345.678-5 (se acepta con o sin puntos/guion)">
+          </div>
+
           <div class="mb-3">
             <label for="editNombre" class="form-label small mb-1">Nombre</label>
             <input name="nombre" id="editNombre" type="text" class="form-control" maxlength="100" required>
@@ -685,204 +716,122 @@
 
         <div class="modal-footer bg-body-tertiary border-0 rounded-bottom-4">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-          <button type="submit" class="btn btn-warning text-dark">
-            Guardar cambios
-          </button>
+          <button type="submit" class="btn btn-warning text-dark">Guardar cambios</button>
         </div>
       </form>
     </div>
   </div>
 </div>
 
+
 <!-- =====================================================
   CONFIRMACIONES Y JS
 ===================================================== -->
 <script>
-  document.addEventListener("DOMContentLoaded", function () {
-    // ---------- Alertify: base sin cambiar labels globales ----------
-    if (window.alertify) {
-      alertify.defaults.transition = "zoom";
-      // No tocamos alertify.defaults.glossary.ok / cancel
-      alertify.defaults.theme.cancel = "btn btn-outline-secondary";
-    }
+document.addEventListener("DOMContentLoaded", function () {
+  // ---------- Alertify: base ----------
+  if (window.alertify) {
+    alertify.defaults.transition = "zoom";
+    alertify.defaults.theme.cancel = "btn btn-outline-secondary";
+  }
 
-    // ========== VER CLIENTE (poblar modal) ==========
+  // ---------- Helpers RUT ----------
+  function formatRutDisplay(raw) {
+    if (!raw) return "";
+    const s = String(raw).trim();
+    if (s.includes("-") || s.includes(".")) return s.toUpperCase();
+    const cuerpo = s.slice(0, -1);
+    const dv = s.slice(-1);
+    return (cuerpo || "") + "-" + dv.toUpperCase();
+  }
+  function rutMask(el){
+    el.addEventListener("input", () => {
+      let v = el.value.replace(/[^0-9kK]/g, "").toUpperCase();
+      if (!v) { el.value = ""; return; }
+      const cuerpo = v.slice(0, -1);
+      const dv = v.slice(-1);
+      // puntos cada 3 (desde la derecha)
+      const cRev = cuerpo.split("").reverse().join("");
+      const cFmt = cRev.replace(/(\d{3})(?=\d)/g, "$1.").split("").reverse().join("");
+      el.value = (cFmt || "") + "-" + dv;
+    });
+  }
+
+  // ========== VER CLIENTE (poblar modal) ==========
     document.querySelectorAll(".js-btn-ver").forEach(btn => {
       btn.addEventListener("click", () => {
         const id = btn.dataset.id;
-        document.getElementById("verNombre").textContent = btn.dataset.nombre || "—";
-        document.getElementById("verActivo").textContent = btn.dataset.activoLabel || "—";
-        document.getElementById("verCreado").textContent = btn.dataset.creado || "—";
-        document.getElementById("verActualizado").textContent = btn.dataset.actualizado || "—";
+        const rut = btn.dataset.rutfmt || btn.dataset.rut || "—";
+        const nombre = btn.dataset.nombre || "—";
+        const activo = (btn.dataset.activo || "0") === "1";
+        const creado = btn.dataset.creado || "—";
+        const actualizado = btn.dataset.actualizado || "—";
 
+        // Asignar valores básicos
+        document.getElementById("verRut").textContent = rut;
+        document.getElementById("verNombre").textContent = nombre;
+        document.getElementById("verCreado").textContent = creado;
+        document.getElementById("verActualizado").textContent = actualizado;
+
+        // 🔹 Badge "Activo/Inactivo"
+        const badge = document.getElementById("verActivoBadge");
+        const label = document.getElementById("verActivo");
+        if (badge && label) {
+          if (activo) {
+            badge.className = "badge rounded-pill bg-success-subtle text-success small";
+            label.textContent = "Activo";
+            badge.querySelector("i").className = "ri-check-line me-1 align-middle";
+          } else {
+            badge.className = "badge rounded-pill bg-secondary-subtle text-secondary small";
+            label.textContent = "Inactivo";
+            badge.querySelector("i").className = "ri-close-line me-1 align-middle";
+          }
+        }
+
+        // 🔹 Sucursales
         const tpl = document.getElementById(`tpl-suc-${id}`);
         const cont = document.getElementById("verSucursales");
         cont.innerHTML = tpl ? tpl.innerHTML : '<div class="text-muted">Sin sucursales.</div>';
-
-        // Vincular “Gestionar” con el mismo cliente
-        const openSucBtn = document.querySelector(".js-open-suc-desde-ver");
-        if (openSucBtn) {
-          openSucBtn.onclick = () => {
-            const target = document.querySelector(`.js-btn-sucursales[data-id="${id}"]`);
-            if (target) target.click();
-            const verModal = bootstrap.Modal.getInstance(document.getElementById('modalVerCliente'));
-            if (verModal) verModal.hide();
-          };
-        }
       });
     });
 
-    // ========== EDITAR CLIENTE ==========
-    const formEditar = document.getElementById("formEditarCliente");
-    document.querySelectorAll(".js-btn-editar").forEach(btn => {
-      btn.addEventListener("click", () => {
-        if (!formEditar) return;
-        formEditar.action = btn.dataset.editUrl;
-        document.getElementById("editNombre").value = btn.dataset.nombre || "";
-        document.getElementById("editActivo").checked = (btn.dataset.activo === "1");
-      });
+  // ========== EDITAR CLIENTE ==========
+  const formEditar = document.getElementById("formEditarCliente");
+  document.querySelectorAll(".js-btn-editar").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (!formEditar) return;
+      formEditar.action = btn.dataset.editUrl;
+
+      // 🔹 RUT al input
+      const editRut = document.getElementById("editRut");
+      if (editRut) editRut.value = btn.dataset.rutfmt || btn.dataset.rut || "";
+
+      // Nombre y activo
+      const editNombre = document.getElementById("editNombre");
+      if (editNombre) editNombre.value = btn.dataset.nombre || "";
+
+      const editActivo = document.getElementById("editActivo");
+      if (editActivo) editActivo.checked = (btn.dataset.activo === "1");
     });
+  });
 
-    // ========== CONFIRMAR ELIMINAR CLIENTE (OK rojo “Eliminar”) ==========
-    document.querySelectorAll(".js-eliminar-cliente-form").forEach(form => {
-      form.addEventListener("submit", function (e) {
-        if (!window.alertify) return;
-        e.preventDefault();
-        const self = this;
-        alertify
-          .confirm(
-            `<div class="d-flex align-items-start gap-3">
-               <div>
-                 <h6 class="mb-1">Eliminar cliente</h6>
-                 <p class="mb-0 text-muted small">
-                   Esta acción no se puede deshacer. Se eliminarán también sus sucursales.
-                 </p>
-               </div>
-             </div>`,
-            function(){ self.submit(); },
-            function(){}
-          )
-          .set("title", "Confirmación")
-          .set("reverseButtons", true)
-          .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
-
-        setTimeout(() => {
-          const ok = document.querySelector(".ajs-ok");
-          const cancel = document.querySelector(".ajs-cancel");
-          if (ok) ok.className = "btn btn-sm btn-danger px-3";
-          if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
-        }, 0);
-      });
-    });
-
-    // ========== SUCURSALES: FILTRO COMUNAS POR REGIÓN ==========
-    const sucRegion = document.getElementById("sucRegion");
-    const sucComuna = document.getElementById("sucComuna");
-    function filtrarComunasPorRegion() {
-      if (!sucRegion || !sucComuna) return;
-      const rid = sucRegion.value || "";
-      const options = sucComuna.querySelectorAll("option");
-      options.forEach(opt => {
-        if (!opt.value) { opt.hidden = false; return; }
-        const belongs = (opt.dataset.region || "") === rid;
-        opt.hidden = (rid && !belongs);
-      });
-      const selected = sucComuna.selectedOptions[0];
-      if (selected && selected.hidden) sucComuna.value = "";
-    }
-    sucRegion?.addEventListener("change", filtrarComunasPorRegion);
-
-    // ========== GESTIONAR SUCURSALES: abrir modal y resetear form ==========
-    const modalSuc = document.getElementById("modalSucursales");
-    const sucClienteNombre = document.getElementById("sucClienteNombre");
-    const sucClienteId = document.getElementById("sucClienteId");
-    const sucListContent = document.getElementById("sucListContent");
-    const sucForm = document.getElementById("formSucursal");
-    const sucId = document.getElementById("sucId");
-    const sucNombre = document.getElementById("sucNombre");
-    const sucDireccion = document.getElementById("sucDireccion");
-    const sucTelefono = document.getElementById("sucTelefono");
-    const sucEmail = document.getElementById("sucEmail");
-    const sucActivo = document.getElementById("sucActivo");
-    const sucFormTitulo = document.getElementById("sucFormTitulo");
-    const sucCancelar = document.getElementById("sucCancelarEdicion");
-    const sucSubmit = document.getElementById("sucSubmit");
-
-    document.querySelectorAll(".js-btn-sucursales").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.id;
-        const nombre = btn.dataset.nombre;
-        if (sucClienteNombre) sucClienteNombre.textContent = nombre || "—";
-        if (sucClienteId) sucClienteId.value = id || "";
-
-        // Carga listado desde template renderizado
-        const tpl = document.getElementById(`tpl-suc-${id}`);
-        if (sucListContent) {
-          sucListContent.innerHTML = tpl ? tpl.innerHTML : '<div class="text-muted">Sin sucursales.</div>';
-        }
-
-        // Reset form a "crear"
-        sucForm?.reset();
-        if (sucId) sucId.value = "";
-        if (sucFormTitulo) sucFormTitulo.textContent = "Agregar sucursal";
-        if (sucSubmit) sucSubmit.textContent = "Guardar";
-        if (sucCancelar) sucCancelar.hidden = true;
-        if (sucForm) sucForm.action = "{% url 'sucursal_crear' %}";
-      });
-    });
-
-    // Delegación: editar sucursal desde listado
-    sucListContent?.addEventListener("click", function(e){
-      const editBtn = e.target.closest(".js-edit-suc");
-      if (!editBtn || !sucForm) return;
-
-      const data = JSON.parse(editBtn.dataset.sucursal || "{}");
-
-      sucForm.action = editBtn.dataset.editUrl || sucForm.action;
-      sucId && (sucId.value = data.id || "");
-      sucNombre && (sucNombre.value = data.nombre || "");
-      sucDireccion && (sucDireccion.value = data.direccion || "");
-      sucTelefono && (sucTelefono.value = data.telefono || "");
-      sucEmail && (sucEmail.value = data.email_contacto || "");
-      sucActivo && (sucActivo.checked = (data.activo === "1"));
-
-      // Región/Comuna
-      if (sucRegion && sucComuna) {
-        sucRegion.value = (data.region || "").toString();
-        filtrarComunasPorRegion();
-        sucComuna.value = (data.comuna || "").toString();
-      }
-
-      if (sucFormTitulo) sucFormTitulo.textContent = "Editar sucursal";
-      if (sucSubmit) sucSubmit.textContent = "Guardar cambios";
-      if (sucCancelar) sucCancelar.hidden = false;
-    });
-
-    // Cancelar edición sucursal
-    sucCancelar?.addEventListener("click", ()=>{
-      sucForm?.reset();
-      if (sucId) sucId.value = "";
-      if (sucFormTitulo) sucFormTitulo.textContent = "Agregar sucursal";
-      if (sucSubmit) sucSubmit.textContent = "Guardar";
-      if (sucCancelar) sucCancelar.hidden = true;
-      if (sucForm) sucForm.action = "{% url 'sucursal_crear' %}";
-    });
-
-    // Confirmar eliminar sucursal (delegación)
-    sucListContent?.addEventListener("click", function(e){
-      const delBtn = e.target.closest(".js-del-suc");
-      if (!delBtn || !window.alertify) return;
+  // ========== CONFIRMAR ELIMINAR CLIENTE ==========
+  document.querySelectorAll(".js-eliminar-cliente-form").forEach(form => {
+    form.addEventListener("submit", function (e) {
+      if (!window.alertify) return;
       e.preventDefault();
-      const form = document.getElementById(delBtn.dataset.formId);
+      const self = this;
       alertify
         .confirm(
           `<div class="d-flex align-items-start gap-3">
              <div>
-               <h6 class="mb-1">Eliminar sucursal</h6>
-               <p class="mb-0 text-muted small">Esta acción no se puede deshacer.</p>
+               <h6 class="mb-1">Eliminar cliente</h6>
+               <p class="mb-0 text-muted small">
+                 Esta acción no se puede deshacer. Se eliminarán también sus sucursales.
+               </p>
              </div>
            </div>`,
-          function(){ form && form.submit(); },
+          function(){ self.submit(); },
           function(){}
         )
         .set("title", "Confirmación")
@@ -896,8 +845,136 @@
         if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
       }, 0);
     });
-
   });
+
+  // ========== SUCURSALES: FILTRO COMUNAS POR REGIÓN ==========
+  const sucRegion = document.getElementById("sucRegion");
+  const sucComuna = document.getElementById("sucComuna");
+  function filtrarComunasPorRegion() {
+    if (!sucRegion || !sucComuna) return;
+    const rid = sucRegion.value || "";
+    const options = sucComuna.querySelectorAll("option");
+    options.forEach(opt => {
+      if (!opt.value) { opt.hidden = false; return; }
+      const belongs = (opt.dataset.region || "") === rid;
+      opt.hidden = (rid && !belongs);
+    });
+    const selected = sucComuna.selectedOptions[0];
+    if (selected && selected.hidden) sucComuna.value = "";
+  }
+  sucRegion?.addEventListener("change", filtrarComunasPorRegion);
+
+  // ========== GESTIONAR SUCURSALES ==========
+  const modalSuc = document.getElementById("modalSucursales");
+  const sucClienteNombre = document.getElementById("sucClienteNombre");
+  const sucClienteId = document.getElementById("sucClienteId");
+  const sucListContent = document.getElementById("sucListContent");
+  const sucForm = document.getElementById("formSucursal");
+  const sucId = document.getElementById("sucId");
+  const sucNombre = document.getElementById("sucNombre");
+  const sucDireccion = document.getElementById("sucDireccion");
+  const sucTelefono = document.getElementById("sucTelefono");
+  const sucEmail = document.getElementById("sucEmail");
+  const sucActivo = document.getElementById("sucActivo");
+  const sucFormTitulo = document.getElementById("sucFormTitulo");
+  const sucCancelar = document.getElementById("sucCancelarEdicion");
+  const sucSubmit = document.getElementById("sucSubmit");
+
+  document.querySelectorAll(".js-btn-sucursales").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      const nombre = btn.dataset.nombre;
+      if (sucClienteNombre) sucClienteNombre.textContent = nombre || "—";
+      if (sucClienteId) sucClienteId.value = id || "";
+
+      // Carga listado desde template renderizado
+      const tpl = document.getElementById(`tpl-suc-${id}`);
+      if (sucListContent) {
+        sucListContent.innerHTML = tpl ? tpl.innerHTML : '<div class="text-muted">Sin sucursales.</div>';
+      }
+
+      // Reset form a "crear"
+      sucForm?.reset();
+      if (sucId) sucId.value = "";
+      if (sucFormTitulo) sucFormTitulo.textContent = "Agregar sucursal";
+      if (sucSubmit) sucSubmit.textContent = "Guardar";
+      if (sucCancelar) sucCancelar.hidden = true;
+      if (sucForm) sucForm.action = "{% url 'sucursal_crear' %}";
+    });
+  });
+
+  // Delegación: editar sucursal desde listado (dataset JSON)
+  sucListContent?.addEventListener("click", function(e){
+    const editBtn = e.target.closest(".js-edit-suc");
+    if (!editBtn || !sucForm) return;
+
+    const data = JSON.parse(editBtn.dataset.sucursal || "{}");
+
+    sucForm.action = editBtn.dataset.editUrl || sucForm.action;
+    sucId && (sucId.value = data.id || "");
+    sucNombre && (sucNombre.value = data.nombre || "");
+    sucDireccion && (sucDireccion.value = data.direccion || "");
+    sucTelefono && (sucTelefono.value = data.telefono || "");
+    sucEmail && (sucEmail.value = data.email_contacto || "");
+    sucActivo && (sucActivo.checked = (data.activo === "1"));
+
+    // Región/Comuna
+    if (sucRegion && sucComuna) {
+      sucRegion.value = (data.region || "").toString();
+      filtrarComunasPorRegion();
+      sucComuna.value = (data.comuna || "").toString();
+    }
+
+    if (sucFormTitulo) sucFormTitulo.textContent = "Editar sucursal";
+    if (sucSubmit) sucSubmit.textContent = "Guardar cambios";
+    if (sucCancelar) sucCancelar.hidden = false;
+  });
+
+  // Cancelar edición sucursal
+  sucCancelar?.addEventListener("click", ()=>{
+    sucForm?.reset();
+    if (sucId) sucId.value = "";
+    if (sucFormTitulo) sucFormTitulo.textContent = "Agregar sucursal";
+    if (sucSubmit) sucSubmit.textContent = "Guardar";
+    if (sucCancelar) sucCancelar.hidden = true;
+    if (sucForm) sucForm.action = "{% url 'sucursal_crear' %}";
+  });
+
+  // Confirmar eliminar sucursal (delegación)
+  sucListContent?.addEventListener("click", function(e){
+    const delBtn = e.target.closest(".js-del-suc");
+    if (!delBtn || !window.alertify) return;
+    e.preventDefault();
+    const form = document.getElementById(delBtn.dataset.formId);
+    alertify
+      .confirm(
+        `<div class="d-flex align-items-start gap-3">
+           <div>
+             <h6 class="mb-1">Eliminar sucursal</h6>
+             <p class="mb-0 text-muted small">Esta acción no se puede deshacer.</p>
+           </div>
+         </div>`,
+        function(){ form && form.submit(); },
+        function(){}
+      )
+      .set("title", "Confirmación")
+      .set("reverseButtons", true)
+      .set("labels", { ok: "Eliminar", cancel: "Cancelar" });
+
+    setTimeout(() => {
+      const ok = document.querySelector(".ajs-ok");
+      const cancel = document.querySelector(".ajs-cancel");
+      if (ok) ok.className = "btn btn-sm btn-danger px-3";
+      if (cancel) cancel.className = "btn btn-sm btn-outline-secondary px-3";
+    }, 0);
+  });
+
+  // ========== Máscara en inputs RUT (crear/editar) ==========
+  const crearRut = document.getElementById("crearRut");
+  const editRut  = document.getElementById("editRut");
+  if (crearRut) rutMask(crearRut);
+  if (editRut)  rutMask(editRut);
+});
 </script>
 
 
@@ -957,58 +1034,60 @@
 </script>
 
 <!-- =====================================================
-  Botón “Editar Sucursales” (abre vista admin)
+  Botón “Editar Sucursales” (abre vista admin) + editar tarjeta sucursal
 ===================================================== -->
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+  // ---- Abrir vista de sucursales del cliente seleccionado ----
   const btn = document.getElementById("btnEditarSucursales");
-  if (!btn) return;
-  btn.addEventListener("click", function () {
-    const cliId = document.getElementById("sucClienteId")?.value || "";
-    const base = "{% url 'sucursales_admin' %}";
-    const url = cliId ? `${base}?cliente=${encodeURIComponent(cliId)}` : base;
-    window.location.href = url;
-  });
-});
-
-sucListContent?.addEventListener("click", function(e){
-  const editBtn = e.target.closest(".js-edit-suc");
-  if (!editBtn || !sucForm) return;
-
-  const card = editBtn.closest(".card[data-id]");
-  if (!card) return;
-
-  sucForm.action = editBtn.dataset.editUrl || sucForm.action;
-  sucId.value = card.dataset.id || "";
-  sucNombre.value = card.dataset.nombre || "";
-  sucDireccion.value = card.dataset.direccion || "";
-  sucTelefono.value = card.dataset.telefono || "";
-  sucEmail.value = card.dataset.email || "";
-  sucActivo.checked = (card.dataset.activo === "1");
-
-  // 🔹 Nuevo: Código
-  if (document.getElementById("sucCodigo")) {
-    document.getElementById("sucCodigo").value = card.dataset.codigo || "";
-  }
-
-  // 🔹 Nuevo: Región/Comuna
-  if (sucRegion && sucComuna) {
-    sucRegion.value = (card.dataset.region || "").toString();
-    filtrarComunasPorRegion();
-    sucComuna.value = (card.dataset.comuna || "").toString();
-  }
-
-  // 🔹 Nuevo: Tipos de reposición
-  if (card.dataset.tipos) {
-    const ids = card.dataset.tipos.split(",");
-    document.querySelectorAll('#formSucursal input[name="tipos_reposicion"]').forEach(cb => {
-      cb.checked = ids.includes(cb.value);
+  if (btn) {
+    btn.addEventListener("click", function () {
+      const cliId = document.getElementById("sucClienteId")?.value || "";
+      const base = "{% url 'sucursales_admin' %}";
+      const url = cliId ? `${base}?cliente=${encodeURIComponent(cliId)}` : base;
+      window.location.href = url;
     });
   }
 
-  sucFormTitulo.textContent = "Editar sucursal";
-  sucSubmit.textContent = "Guardar cambios";
-  sucCancelar.hidden = false;
+  // ---- Delegación: clic en "Editar" dentro del listado de sucursales ----
+  sucListContent?.addEventListener("click", function(e){
+    const editBtn = e.target.closest(".js-edit-suc");
+    if (!editBtn || !sucForm) return;
+
+    const card = editBtn.closest(".card[data-id]");
+    if (!card) return;
+
+    sucForm.action   = editBtn.dataset.editUrl || sucForm.action;
+    sucId.value      = card.dataset.id || "";
+    sucNombre.value  = card.dataset.nombre || "";
+    sucDireccion.value = card.dataset.direccion || "";
+    sucTelefono.value  = card.dataset.telefono || "";
+    sucEmail.value     = card.dataset.email || "";
+    sucActivo.checked  = (card.dataset.activo === "1");
+
+    // 🔹 Código (si existe en el form)
+    const elCodigo = document.getElementById("sucCodigo");
+    if (elCodigo) elCodigo.value = card.dataset.codigo || "";
+
+    // 🔹 Región/Comuna
+    if (sucRegion && sucComuna) {
+      sucRegion.value = (card.dataset.region || "").toString();
+      filtrarComunasPorRegion && filtrarComunasPorRegion();
+      sucComuna.value = (card.dataset.comuna || "").toString();
+    }
+
+    // 🔹 Tipos de reposición
+    if (card.dataset.tipos) {
+      const ids = card.dataset.tipos.split(",");
+      document.querySelectorAll('#formSucursal input[name="tipos_reposicion"]').forEach(cb => {
+        cb.checked = ids.includes(cb.value);
+      });
+    }
+
+    sucFormTitulo.textContent = "Editar sucursal";
+    sucSubmit.textContent = "Guardar cambios";
+    sucCancelar.hidden = false;
+  });
 });
 </script>
 

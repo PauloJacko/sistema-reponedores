@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, time
 from datetime import timezone as dt_timezone
 import zoneinfo
+from core.validators import limpiar_rut
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -45,6 +46,7 @@ from pedidos.models import Pedido, PedidoItem, PedidoEstados
 # ============================================================
 # Helpers generales
 # ============================================================
+
 
 def _next_or_clientes(request):
     return request.POST.get("next") or request.GET.get("next") or "clientes"
@@ -118,16 +120,29 @@ def login_view(request):
                 .select_related("rol")
                 .first()
             )
+
             if not perfil:
                 messages.error(request, "No se encontró un perfil asociado a tu correo. Contacta al administrador.")
             elif not perfil.activo:
                 messages.error(request, "Tu perfil está inactivo. Contacta al administrador.")
-            elif (perfil.tipo_vinculo or "").strip().lower() != "interno":
-                messages.error(request, "Solo los usuarios internos pueden ingresar al sistema.")
             else:
+                rol = (perfil.rol.nombre or "").strip().lower()
+
                 login(request, user)
                 request.session.set_expiry(60*60*24*14 if remember else 0)
-                return redirect(next_url or "router_dashboard")
+
+                if rol == "reponedor":
+                    return redirect("reposicion")
+
+                if rol == "vendedor":
+                    return redirect("dashboard_vendedor")
+
+                if rol == "operador":
+                    return redirect("reposicion")
+
+                logout(request)
+                messages.error(request, "Tu perfil no tiene permisos para acceder al sistema. Contacta al administrador.")
+                return redirect("login")
 
     return render(request, "core/login.html", {"form": form, "next": next_url})
 
@@ -154,13 +169,9 @@ def router_dashboard(request):
         messages.error(request, "Tu perfil está inactivo. Contacta al administrador.")
         return redirect("login")
 
-    if (perfil.tipo_vinculo or "").strip().lower() != "interno":
-        logout(request)
-        messages.error(request, "Solo los usuarios internos pueden ingresar al sistema.")
-        return redirect("login")
-
     rol = (perfil.rol.nombre or "").strip().lower()
-    if   rol == "vendedor":
+
+    if rol == "vendedor":
         return redirect("dashboard_vendedor")
     elif rol in ("reponedor", "operador"):
         return redirect("reposicion")
@@ -388,8 +399,8 @@ def dashboard(request):
 # Usuarios (listar / crear / editar / eliminar / parciales)
 # ============================================================
 
+# --- Exception local para abortar create sin ensuciar DB ---
 class _RollbackCreateUsuario(Exception):
-    """Excepción interna para hacer rollback limpio y re-renderizar el formulario."""
     pass
 
 
@@ -407,11 +418,13 @@ def usuarios_view(request):
         .exclude(Q(rol__nombre__iexact="admin") | Q(rol__nombre__iexact="administrador"))
         .order_by("nombre")
     )
+
     if q:
         usuarios_qs = usuarios_qs.filter(
             Q(nombre__icontains=q) |
             Q(apellido__icontains=q) |
-            Q(correo__icontains=q)
+            Q(correo__icontains=q) |
+            Q(rut__icontains=q)      
         )
     if rol_id:
         usuarios_qs = usuarios_qs.filter(rol_id=rol_id)
@@ -435,38 +448,34 @@ def usuarios_view(request):
             rol_nombre = (rol_obj.nombre if rol_obj else "").strip().lower()
 
             with transaction.atomic():
-                # Crea usuario (incluye tu sync con auth_user dentro del Form.save())
+                # Crea usuario (el Form.save() ya sincroniza auth_user y password desde RUT)
                 usuario = form.save(commit=True)
 
-                # Si es RE-P-O-N-E-D-O-R -> procesar formset
+                # Si es reponedor -> procesar formset
                 if rol_nombre == "reponedor":
                     formset = AsignacionSucursalFormSet(
                         request.POST, request.FILES,
                         instance=usuario, prefix="asg"
                     )
-
                     if not formset.is_valid():
                         messages.error(request, "Revisa las asignaciones de sucursal.")
                         raise _RollbackCreateUsuario()
 
-                    # Guarda todas las filas (nuevas, editadas y borra las marcadas)
                     formset.save()
 
-                    # Verificación **en BD**: debe quedar al menos una asignación
-                    asign_count = AsignacionSucursal.objects.filter(usuario=usuario).count()
-                    if asign_count == 0:
+                    # Verificación en BD: al menos una asignación
+                    if AsignacionSucursal.objects.filter(usuario=usuario).count() == 0:
                         messages.error(
                             request,
                             "Para un usuario Reponedor debes asignar al menos una sucursal con su valor mensual."
                         )
-                        # Dispara rollback total de la transacción
                         raise _RollbackCreateUsuario()
 
                 messages.success(request, "Usuario creado correctamente.")
                 return redirect("usuarios")
 
         except _RollbackCreateUsuario:
-            # Re-render con lo que tengamos (form y formset con errores si los hubo)
+            # Re-render con form/formset con errores
             roles = Rol.objects.exclude(
                 Q(nombre__iexact="admin") | Q(nombre__iexact="administrador")
             ).order_by("nombre")
@@ -539,7 +548,6 @@ def usuario_edit_view(request, pk):
 
     try:
         with transaction.atomic():
-            # Guarda campos base (+ sincroniza auth_user)
             form.save(commit=True)
 
             if rol_nombre == "reponedor":
@@ -553,7 +561,7 @@ def usuario_edit_view(request, pk):
 
                 formset.save()
 
-                # Asegurar al menos una asignación al finalizar
+                # Asegurar al menos una asignación
                 if AsignacionSucursal.objects.filter(usuario=usuario).count() == 0:
                     messages.error(
                         request,
@@ -562,14 +570,12 @@ def usuario_edit_view(request, pk):
                     raise transaction.TransactionManagementError("Sin asignaciones")
 
             else:
-                # No es reponedor → sin asignaciones
                 AsignacionSucursal.objects.filter(usuario=usuario).delete()
 
             messages.success(request, "Usuario actualizado correctamente.")
             return redirect(next_url)
 
     except Exception:
-        # Si hubo error en formset o constraint, ya hay mensaje arriba
         return redirect(next_url)
 
 
@@ -613,7 +619,7 @@ def usuario_sucursales_partial(request, pk):
 
 @login_required
 def productos_view(request):
-    # filtros (si los usas)
+
     q = (request.GET.get("q") or "").strip()
     categoria = request.GET.get("categoria") or ""
     activo = request.GET.get("activo") or ""
@@ -713,7 +719,11 @@ def clientes_view(request):
     )
 
     if q:
-        clientes = clientes.filter(nombre__icontains=q)
+        q_norm = limpiar_rut(q) 
+        rut_filter = Q()
+        if len(q_norm) >= 2 and q_norm[:-1].isdigit():
+            rut_filter = Q(rut__icontains=q_norm)
+        clientes = clientes.filter(Q(nombre__icontains=q) | rut_filter)
 
     if f_activo in ("0", "1"):
         clientes = clientes.filter(activo=(f_activo == "1"))
@@ -742,19 +752,53 @@ def clientes_view(request):
     return render(request, "core/clientes/clientes.html", context)
 
 
+# Mapeo de nombres de campo -> etiqueta legible para mensajes
+_FIELD_LABELS = {
+    "rut": "RUT",
+    "nombre": "Nombre",
+    "activo": "Activo",
+}
+
+
+def _flash_form_errors(form, request):
+    for field, errs in form.errors.items():
+        label = _FIELD_LABELS.get(field, field)
+        for err in errs:
+            messages.error(request, f"[{label}] {err}")
+
+
+def _handle_integrity_error(e, request):
+    """
+    Traduce MySQL 1062 en mensajes amigables para RUT/NOMBRE duplicados.
+    """
+    msg = str(e)  # contiene texto del driver
+    if "1062" in msg:
+        if "rut" in msg.lower():
+            messages.error(request, "Ya existe un cliente con ese RUT.")
+            return
+        if "nombre" in msg.lower():
+            messages.error(request, "Ya existe un cliente con ese Nombre.")
+            return
+        # Caso genérico
+        messages.error(request, "Registro duplicado por restricción de unicidad.")
+        return
+    messages.error(request, f"Error de integridad: {e}")
+
+
 @login_required
 @require_POST
 @transaction.atomic
 def cliente_crear(request):
     form = ClienteForm(request.POST)
     if form.is_valid():
-        form.save()
-        messages.success(request, "Cliente creado correctamente.")
-        return redirect(_next_or_clientes(request))
-    # Si falló, devolvemos los errores como flash y redirigimos
-    for field, errs in form.errors.items():
-        for err in errs:
-            messages.error(request, f"[{field}] {err}")
+        try:
+            form.save()
+            messages.success(request, "Cliente creado correctamente.")
+            return redirect(_next_or_clientes(request))
+        except IntegrityError as e:
+            _handle_integrity_error(e, request)
+    else:
+        _flash_form_errors(form, request)
     return redirect(_next_or_clientes(request))
 
 
@@ -765,12 +809,14 @@ def cliente_editar(request, pk):
     obj = get_object_or_404(Cliente, pk=pk)
     form = ClienteForm(request.POST, instance=obj)
     if form.is_valid():
-        form.save()
-        messages.success(request, "Cliente actualizado correctamente.")
-        return redirect(_next_or_clientes(request))
-    for field, errs in form.errors.items():
-        for err in errs:
-            messages.error(request, f"[{field}] {err}")
+        try:
+            form.save()
+            messages.success(request, "Cliente actualizado correctamente.")
+            return redirect(_next_or_clientes(request))
+        except IntegrityError as e:
+            _handle_integrity_error(e, request)
+    else:
+        _flash_form_errors(form, request)
     return redirect(_next_or_clientes(request))
 
 
@@ -1399,8 +1445,8 @@ def sucursales_por_reponedor(request):
 
 MAX_LINEAS = 10
 
-
-@role_required(["Reponedor", "Operador"], solo_interno=True)
+# ✅ Permite reponedor u operador (interno y externo)
+@role_required(["Reponedor", "Operador"])
 def reposicion_view(request):
     user = request.user
     perfil = (
@@ -1409,11 +1455,14 @@ def reposicion_view(request):
         .select_related("rol")
         .first()
     )
+
     rol_label = (perfil.rol.nombre if perfil and perfil.rol else "").strip() or "—"
-    es_operador = rol_label.lower() == "operador"
+    rol_label_lower = rol_label.lower()
+    es_operador = (rol_label_lower == "operador")
 
     # ---------- Clientes y Sucursales según rol ----------
-    if rol_label.lower() == "reponedor":
+    if rol_label_lower == "reponedor":
+        # Reponedor (interno o externo): solo sus sucursales asignadas
         sucursales_qs = Sucursal.objects.filter(
             activo=True,
             asignaciones__usuario=perfil,
@@ -1430,9 +1479,10 @@ def reposicion_view(request):
             {"id": row["cliente_id"], "nombre": row["cliente__nombre"]}
             for row in clientes_qs
         ]
-
         cliente_unico = clientes[0] if len(clientes) == 1 else None
+
     else:
+        # Operador: ve todas (si tu lógica es otra, ajusta aquí)
         sucursales_qs = Sucursal.objects.filter(activo=True)
         clientes = list(
             Cliente.objects.filter(activo=True)
@@ -1447,6 +1497,7 @@ def reposicion_view(request):
         .values("id", "nombre", "direccion", "cliente_id")
     )
 
+    # ---------- Datos maestros ----------
     unidades = list(
         Unidad.objects.all().order_by("nombre").values("id", "nombre", "cantidad")
     )
@@ -1465,6 +1516,7 @@ def reposicion_view(request):
         "unidad_cantidad": p["unidad__cantidad"] or 1,
     } for p in productos]
 
+    # Lista de reponedores (solo para operador)
     reponedores = []
     if es_operador:
         reps_qs = (
@@ -1472,15 +1524,15 @@ def reposicion_view(request):
             .filter(
                 rol__nombre__iexact="Reponedor",
                 activo=True,
-                tipo_vinculo__iexact="Interno"
             )
             .order_by("apellido", "nombre")
-            .values("id", "nombre", "apellido", "correo")
+            .values("id", "nombre", "apellido", "correo", "tipo_vinculo")
         )
         reponedores = [{
             "id": r["id"],
             "correo": r["correo"],
             "nombre_completo": f'{r["nombre"]} {r["apellido"]}'.strip(),
+            "tipo": ((r.get("tipo_vinculo") or "").strip().title() or "—"),
         } for r in reps_qs]
 
     # ---------- POST ----------
@@ -1507,6 +1559,7 @@ def reposicion_view(request):
         cantidades = request.POST.getlist("cantidad[]")    or request.POST.getlist("cantidad")
         unidad_ids = request.POST.getlist("unidad_id[]")   or request.POST.getlist("unidad_id")
 
+        # Si NO es operador, el reponedor es el propio usuario logueado
         if not es_operador:
             reponedor_id = str(perfil.id)
 
@@ -1515,13 +1568,12 @@ def reposicion_view(request):
             messages.error(request, "Faltan campos obligatorios (reponedor, fecha, sucursal).")
             return redirect("reposicion")
 
-        # Validación reponedor elegido por operador
+        # Validación reponedor elegido (operador)
         if es_operador:
             rep_ok = Usuario.objects.filter(
                 id=reponedor_id,
                 rol__nombre__iexact="Reponedor",
                 activo=True,
-                tipo_vinculo__iexact="Interno",
             ).exists()
             if not rep_ok:
                 messages.error(request, "El reponedor seleccionado no es válido.")
@@ -1537,7 +1589,7 @@ def reposicion_view(request):
         # Sucursal válida
         suc = get_object_or_404(Sucursal, pk=sucursal_id, activo=True)
 
-        # Reponedor: sucursal debe estar asignada
+        # Reponedor (no operador): sucursal debe estar asignada al propio perfil
         if not es_operador:
             asign_ok = AsignacionSucursal.objects.filter(
                 usuario_id=perfil.id,
@@ -1655,12 +1707,10 @@ def reposicion_view(request):
             messages.error(request, "Debes adjuntar al menos una foto.")
             return redirect("reposicion")
 
-        tiene_imagen = False
-        for f in files:
-            ctype = (getattr(f, "content_type", "") or "").lower()
-            if ctype.startswith("image/"):
-                tiene_imagen = True
-                break
+        tiene_imagen = any(
+            (getattr(f, "content_type", "") or "").lower().startswith("image/")
+            for f in files
+        )
         if not tiene_imagen:
             messages.error(request, "Debes adjuntar al menos una FOTO (imagen).")
             return redirect("reposicion")
@@ -1718,7 +1768,8 @@ def reposicion_view(request):
         return redirect("reposicion")
 
     # ---------- GET: listar reposiciones ----------
-    if es_operador and (rep_q := request.GET.get("rep")):
+    rep_q = request.GET.get("rep")
+    if es_operador and rep_q:
         filtro_reponedor_id = rep_q
     else:
         filtro_reponedor_id = perfil.id
@@ -1781,6 +1832,7 @@ def reposicion_view(request):
         "max_lineas": MAX_LINEAS,
         "ultimas_rep_suc": ultimas_rep_suc,
     }
+
     return render(request, "core/reposicion/reposicion.html", ctx)
 
 
@@ -1981,7 +2033,8 @@ def reposicion_operador_view(request):
             if 0 <= d < 7:
                 warn_days = d
 
-        if warn_days is not None and request.POST.get("confirmar_intervalo") != "1":
+        confirm_ok = str(request.POST.get("confirmar_intervalo", "")).strip().lower() in {"1","true","yes","on"}
+        if warn_days is not None and not confirm_ok:
             if warn_days == 0:
                 txt = "Hoy ya registraste una reposición en esta sucursal."
             elif warn_days == 1:
@@ -1989,7 +2042,8 @@ def reposicion_operador_view(request):
             else:
                 txt = f"Hace {warn_days} días registraste una reposición en esta sucursal."
             messages.warning(request, f"{txt} Confirma para continuar (segunda confirmación).")
-            return _redir_rep("reposicion_operador", reponedor_id)
+            return _redir_rep("reposicion_operador", request.POST.get("reponedor_id"))
+
         # ======== /LÓGICA “MES LIBRE” ========
 
         # Validar líneas
@@ -2033,23 +2087,15 @@ def reposicion_operador_view(request):
             messages.error(request, "Debes ingresar al menos un producto.")
             return _redir_rep("reposicion_operador", reponedor_id)
 
+        # MAX_LINEAS se asume definido como constante o setting
         if len(lineas) > MAX_LINEAS:
             messages.error(request, f"Máximo {MAX_LINEAS} productos por reposición.")
             return _redir_rep("reposicion_operador", reponedor_id)
 
-        # === Archivos: FOTO OBLIGATORIA ===
-        files = request.FILES.getlist("archivos")
-        if not files:
-            messages.error(request, "Debes adjuntar al menos una foto.")
-            return _redir_rep("reposicion_operador", reponedor_id)
-
-        tiene_imagen = any(
-            (getattr(f, "content_type", "") or "").lower().startswith("image/")
-            for f in files
-        )
-        if not tiene_imagen:
-            messages.error(request, "Debes adjuntar al menos una FOTO (imagen).")
-            return _redir_rep("reposicion_operador", reponedor_id)
+        # === Archivos: **OPCIONALES** en operador ===
+        files = request.FILES.getlist("archivos") or []
+        files = [f for f in files if getattr(f, "size", 0)]
+        # Si llegan, los guardamos; si no, continuamos sin bloquear.
         # === /Archivos ===
 
         try:
@@ -2166,7 +2212,8 @@ def reposicion_operador_view(request):
         "productos": productos,
         "reposiciones": reposiciones,
         "hoy": date.today().isoformat(),
-        "max_lineas": MAX_LINEAS,
+        "max_lineas": MAX_LINEAS,          # Se asume definida en settings o constante
         "ultimas_rep_suc": ultimas_rep_suc,
     }
     return render(request, "core/reposicion/reposicion_operador.html", ctx)
+

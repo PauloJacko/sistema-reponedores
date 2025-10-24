@@ -77,6 +77,29 @@
   .messages-stack{ max-width:860px; margin-inline:auto; }
   /* Hover logout como en informes */
   #logout-btn:hover { border-color:#dc3545!important; color:#dc3545!important; background-color:#f8d7da!important; }
+
+.linea-item { overflow: visible; }
+
+.linea-item .dropdown { position: relative; }  
+
+.linea-item .dropdown-menu {
+  max-height: calc(var(--tap, 44px) * 6);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  min-width: clamp(240px, 40vw, 420px);
+  z-index: 1080;
+  border-radius: var(--radius-sm, .5rem);
+  border: 1px solid #e5e7eb;
+}
+
+.linea-item .dropdown-menu .dropdown-item {
+  white-space: normal;
+  line-height: 1.3;
+  padding-top: .4rem;
+  padding-bottom: .4rem;
+}
 </style>
 
 <!-- MENSAJES (stack opcional para banners si usas messages framework) -->
@@ -204,7 +227,7 @@
               <label class="form-label">Producto</label>
               <div class="dropdown w-100">
                 <button class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center btnProd"
-                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" >
                   <span class="prodLabel">— Selecciona producto —</span>
                   <i class="ri-arrow-down-s-line"></i>
                 </button>
@@ -740,6 +763,18 @@
 <script>
   const { PRODUCTOS, UNIDADES, MAX_LINEAS } = window.APPDATA || { PRODUCTOS: [], UNIDADES: [], MAX_LINEAS: 10 };
 
+  // === Deduplicar por SKU (ignorando may/min y espacios). Si no hay SKU, usa id como clave. ===
+  const RAW_PRODUCTOS = Array.isArray(PRODUCTOS) ? PRODUCTOS : [];
+  const UNIQUE_PRODUCTOS = (() => {
+    const map = new Map();
+    for (const p of RAW_PRODUCTOS) {
+      const skuKey = (p.sku || '').trim().toLowerCase();
+      const key = skuKey || `id:${p.id}`;
+      if (!map.has(key)) map.set(key, p); // toma el primero que aparezca
+    }
+    return Array.from(map.values());
+  })();
+
   window.LINEAS_CONTAINER = document.getElementById('lineasContainer');
   window.TPL_LINEA        = document.getElementById('tplLinea');
   window.BTN_ADD_LINEA    = document.getElementById('btnAddLinea');
@@ -748,33 +783,32 @@
 
   function safeHideDropdown(btnEl) {
     const DD = window.bootstrap && window.bootstrap.Dropdown;
-    if (!DD) return;
+    if (!DD || !btnEl) return;
     (DD.getInstance(btnEl) || new DD(btnEl)).hide();
   }
-  function buildProductoMenu(container, onPick) {
+
+  // Renderiza menú con la lista entregada (ya filtrada/deduplicada)
+  function buildProductoMenu(container, onPick, items) {
     container.innerHTML = '';
-    PRODUCTOS.forEach(p => {
-      const label = `${p.nombre} (${p.sku})`;
+    (items || []).forEach(p => {
+      const skuTxt = p.sku ? ` (${p.sku})` : '';
+      const label  = `${p.nombre}${skuTxt}`;
       const a = document.createElement('a');
-      a.href = '#'; a.className = 'dropdown-item';
-      a.textContent = label; a.title = label; a.dataset.value = p.id;
+      a.href = '#';
+      a.className = 'dropdown-item';
+      a.textContent = label;
+      a.title = label;
+      a.dataset.value = p.id;
       a.addEventListener('click', (e) => {
         e.preventDefault();
         onPick(p, label);
-        const btn = container.closest('.dropdown').querySelector('.btnProd');
+        const btn = container.closest('.dropdown')?.querySelector('.btnProd');
         safeHideDropdown(btn);
       });
       container.appendChild(a);
     });
   }
-  function filterProductos(q, container) {
-    const items = container.querySelectorAll('.dropdown-item');
-    const needle = (q || '').toLowerCase().trim();
-    items.forEach(it => {
-      const txt = (it.textContent || '').toLowerCase();
-      it.style.display = (!needle || txt.includes(needle)) ? '' : 'none';
-    });
-  }
+
   function addLinea() {
     const lineasContainer = window.LINEAS_CONTAINER;
     const tplLinea        = window.TPL_LINEA;
@@ -796,37 +830,54 @@
 
     selProd.disabled = true;
 
-    buildProductoMenu(menuWrap, (p, label) => {
+    // Callback al elegir producto
+    const onPick = (p, label) => {
       selProd.disabled = false;
       selProd.value = String(p.id);
       prodLabel.textContent = label;
       errProd.classList.add('d-none');
-    });
+    };
 
-    inputSearch.addEventListener('input', () => filterProductos(inputSearch.value, menuWrap));
+    // Función para (re)construir el menú filtrado
+    function rebuildMenu(queryText) {
+      const q = (queryText || '').toLowerCase().trim();
+      const filtered = q
+        ? UNIQUE_PRODUCTOS.filter(p =>
+            (p.nombre || '').toLowerCase().includes(q) ||
+            (p.sku || '').toLowerCase().includes(q)
+          )
+        : UNIQUE_PRODUCTOS;
+      buildProductoMenu(menuWrap, onPick, filtered);
+    }
+
+    // Inicial: menú con productos únicos por SKU
+    rebuildMenu('');
+
+    inputSearch.addEventListener('input', () => rebuildMenu(inputSearch.value));
     btnProd.addEventListener('click', () => setTimeout(() => inputSearch.focus(), 120));
 
     btnDel.addEventListener('click', () => root.remove());
 
     lineasContainer.appendChild(node);
   }
+
   document.addEventListener('DOMContentLoaded', () => {
     addLinea();
     window.BTN_ADD_LINEA?.addEventListener('click', () => addLinea());
   });
 </script>
 
-<!-- Validación + confirmaciones (sin geolocalización en operador) -->
+<!-- Validación + confirmaciones (SIN geolocalización; evidencias OPCIONALES) -->
 <script>
   document.addEventListener("DOMContentLoaded", function () {
     const form      = document.getElementById("formReposicion");
     const btnSubir  = document.getElementById("btnSubir");
 
     // Reponedor
-    const selRep   = document.getElementById('reponedor_id');
-    const btnRep   = document.getElementById('btnRep');
-    const repErr   = document.getElementById('repError');
-    const searchRep= document.getElementById('searchRep');
+    const selRep    = document.getElementById('reponedor_id');
+    const btnRep    = document.getElementById('btnRep');
+    const repErr    = document.getElementById('repError');
+    const searchRep = document.getElementById('searchRep');
 
     // Cliente / Sucursal
     const selCliente    = document.getElementById('cliente_id');
@@ -839,9 +890,10 @@
     const sucursalErr    = document.getElementById('sucursalError');
     const searchSucursal = document.getElementById('searchSucursal');
 
-    const lineasContainer = document.getElementById('lineasContainer');
+    const lineasContainer    = document.getElementById('lineasContainer');
     const confirmarIntervalo = document.getElementById('confirmar_intervalo');
 
+    // Evidencias (opcionales)
     const inputGallery = document.getElementById('archivo');
     const inputCamera  = document.getElementById('archivo_cam');
 
@@ -850,6 +902,7 @@
 
     let confirmed = false;
 
+    // ===== Helpers =====
     function allFiles() {
       const out = [];
       if (inputGallery?.files) out.push(...inputGallery.files);
@@ -867,7 +920,40 @@
     function parseISO(d){ try{ return d ? new Date(d+"T00:00:00") : null; }catch(e){ return null; } }
     function diffDays(a,b){ const MS=24*60*60*1000; return Math.round((a-b)/MS); }
 
+    // Habilitar todo antes del submit (evita que queden disabled)
+    function enableAllForSubmit(f) {
+      const names = [
+        'reponedor_id','cliente_id','sucursal_id','fecha','confirmar_intervalo',
+        'producto_id[]','producto_id','cantidad[]','cantidad','unidad_id[]','unidad_id'
+      ];
+      names.forEach(n => {
+        f.querySelectorAll(`[name="${n}"]`).forEach(el => { el.disabled = false; });
+      });
+    }
+
+    // Confirmación adicional ASYNC
+    function askSecondConfirmationAsync(msgHtml) {
+      return new Promise((resolve) => {
+        const inst = alertify.confirm(
+          msgHtml,
+          () => resolve(true),   // OK
+          () => resolve(false)   // Cancel
+        );
+        inst
+          .set('title', '⚠️ Confirmación adicional')
+          .set('labels', { ok: 'Registrar de todas formas', cancel: 'Cancelar' })
+          .set('closable', false)
+          .set('closableByDimmer', false)
+          .set('reverseButtons', true)
+          .set('onshow', function(){ this.elements.dialog.classList.add('ajs-danger'); });
+      });
+    }
+
+    // Confirmación final + submit real
     function finalConfirmAndSubmit() {
+      if (confirmarIntervalo && !confirmarIntervalo.value) confirmarIntervalo.value = '0';
+      enableAllForSubmit(form);
+
       alertify
         .confirm(
           `<div class="d-flex align-items-start gap-3">
@@ -876,7 +962,11 @@
                <p class="mb-0 text-muted small">¿Confirmas el envío?</p>
              </div>
            </div>`,
-          () => { confirmed = true; setLoading('Subiendo...'); form.submit(); },
+          () => {
+            confirmed = true;
+            setLoading('Subiendo...');
+            form.submit();
+          },
           () => {}
         )
         .set("title", "Confirmación")
@@ -884,28 +974,34 @@
         .set("reverseButtons", true);
     }
 
-    function askSecondConfirmation(msgHtml) {
-      const inst = alertify.confirm(
-        msgHtml,
-        () => { if (confirmar_intervalo) confirmar_intervalo.value = '1'; finalConfirmAndSubmit(); },
-        () => { if (confirmar_intervalo) confirmar_intervalo.value = '0'; }
-      );
-      inst
-        .set('title', '⚠️ Confirmación adicional')
-        .set('labels', { ok: 'Registrar de todas formas', cancel: 'Cancelar' })
-        .set('closable', false)
-        .set('closableByDimmer', false)
-        .set('reverseButtons', true)
-        .set('onshow', function(){ this.elements.dialog.classList.add('ajs-danger'); });
+    // Confirmación suave si no hay archivos (opcionales)
+    function confirmIfNoFilesThen(next) {
+      const files = allFiles();
+      if (files.length > 0) { next(); return; }
+      alertify
+        .confirm(
+          `<div class="d-flex align-items-start gap-3">
+             <div>
+               <h6 class="mb-1">Enviar sin evidencias</h6>
+               <p class="mb-0 text-muted small">No adjuntaste archivos. ¿Deseas enviar de todas formas?</p>
+             </div>
+           </div>`,
+          () => next(),
+          () => {}
+        )
+        .set("title", "Confirmación")
+        .set("labels", { ok: "Sí, enviar", cancel: "Cancelar" })
+        .set("reverseButtons", true);
     }
 
+    // ===== Flujo principal =====
     btnSubir.addEventListener("click", async function () {
       if (confirmed) return;
 
       const reenable = [];
 
-      // Para que checkValidity no falle por selects ocultos
-      if (selRep && !selRep.value && !selRep.disabled) { selRep.disabled = true; reenable.push(selRep); }
+      // Blindaje para checkValidity con selects ocultos
+      if (selRep && !selRep.value && !selRep.disabled)         { selRep.disabled = true; reenable.push(selRep); }
       if (selCliente && !selCliente.value && !selCliente.disabled) { selCliente.disabled = true; reenable.push(selCliente); }
       if (selSucursal && !selSucursal.value && !selSucursal.disabled) { selSucursal.disabled = true; reenable.push(selSucursal); }
 
@@ -914,7 +1010,7 @@
         if (sp && !sp.value && !sp.disabled) { sp.disabled = true; reenable.push(sp); }
       });
 
-      // 0) Reponedor (operador lo requiere)
+      // 0) Reponedor requerido en operador
       if (selRep && !selRep.value) {
         repErr?.classList.remove('d-none');
         const DD = window.bootstrap && window.bootstrap.Dropdown;
@@ -949,7 +1045,7 @@
         return;
       }
 
-      // 3) Líneas
+      // 3) Líneas / productos
       const filas = lineasContainer?.querySelectorAll('.linea-item') || [];
       if (!filas.length) {
         alertify.error('Debes agregar al menos un producto.');
@@ -968,51 +1064,58 @@
         }
       }
 
-      // 4) Foto obligatoria
-      const files = allFiles();
-      if (!files.length) {
-        alertify.error('Debes adjuntar al menos una foto.');
-        reenable.forEach(el => el.disabled = false);
-        return;
-      }
-      const hasImage = files.some(f => (f.type || '').toLowerCase().startsWith('image/'));
-      if (!hasImage) {
-        alertify.error('Debes adjuntar al menos una FOTO (imagen).');
-        reenable.forEach(el => el.disabled = false);
-        return;
-      }
+      // 4) Evidencias OPCIONALES (si no hay, preguntar y permitir enviar)
+      confirmIfNoFilesThen(async () => {
+        // 5) Segunda confirmación si hay < 7 días con la última en esa sucursal
+        const fechaInput = form.querySelector('input[name="fecha"]');
+        const fechaSel   = parseISO(fechaInput?.value || '');
+        const sucId      = selSucursal.value ? String(selSucursal.value) : null;
 
-      // 5) Segunda confirmación si hay < 7 días con la última en esa sucursal
-      const fechaInput = form.querySelector('input[name="fecha"]');
-      const fechaSel = parseISO(fechaInput?.value || '');
-      const sucId = selSucursal.value ? String(selSucursal.value) : null;
+        let necesita2da = false;
+        if (confirmarIntervalo) confirmarIntervalo.value = '0'; // default
 
-      let necesita2da = false;
-      const ultimaISO = sucId ? ULTIMAS_REP_SUC[sucId] : null;
-      if (fechaSel && ultimaISO) {
-        const ultima = parseISO(ultimaISO);
-        if (ultima) {
-          const delta = diffDays(fechaSel, ultima);
-          if (delta >= 0 && delta < 7) {
-            necesita2da = true;
-            const texto = (delta === 0)
-              ? "Hoy ya registraste una reposición en esta sucursal."
-              : (delta === 1)
-                ? "Hace 1 día registraste una reposición en esta sucursal."
-                : `Hace ${delta} días registraste una reposición en esta sucursal.`;
-            const html = `<div class="d-flex align-items-start gap-3">
-                            <div>
-                              <h6 class="mb-1">Confirmación adicional</h6>
-                              <p class="mb-0 text-muted small">${texto} ¿Deseas continuar?</p>
-                            </div>
-                          </div>`;
-            askSecondConfirmation(html);
+        if (fechaSel && sucId && ULTIMAS_REP_SUC[sucId]) {
+          const ultima = parseISO(ULTIMAS_REP_SUC[sucId]);
+          if (ultima) {
+            const delta = diffDays(fechaSel, ultima);
+            if (delta >= 0 && delta < 7) {
+              necesita2da = true;
+
+              const texto = (delta === 0)
+                ? "Hoy ya registraste una reposición en esta sucursal."
+                : (delta === 1)
+                  ? "Hace 1 día registraste una reposición en esta sucursal."
+                  : `Hace ${delta} días registraste una reposición en esta sucursal.`;
+
+              const html = `<div class="d-flex align-items-start gap-3">
+                              <div>
+                                <h6 class="mb-1">Confirmación adicional</h6>
+                                <p class="mb-0 text-muted small">${texto} ¿Deseas continuar?</p>
+                              </div>
+                            </div>`;
+
+              const ok = await askSecondConfirmationAsync(html);
+              if (!ok) {
+                reenable.forEach(el => el.disabled = false);
+                return; // cancelado aquí
+              }
+              if (confirmarIntervalo) confirmarIntervalo.value = '1';
+              enableAllForSubmit(form);
+              finalConfirmAndSubmit();
+              reenable.forEach(el => el.disabled = false);
+              return; // salimos para no ejecutar el bloque "no necesita 2da"
+            }
           }
         }
-      }
-      if (!necesita2da) finalConfirmAndSubmit();
 
-      reenable.forEach(el => el.disabled = false);
+        // Si NO necesita 2da confirmación, vamos directo al confirm final
+        if (!necesita2da) {
+          enableAllForSubmit(form);
+          finalConfirmAndSubmit();
+          reenable.forEach(el => el.disabled = false);
+          return;
+        }
+      });
     });
   });
 </script>
@@ -1123,5 +1226,7 @@
     modal.show();
   });
 </script>
+
+
 
 {% endblock %}

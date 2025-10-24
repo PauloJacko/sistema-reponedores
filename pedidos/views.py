@@ -14,8 +14,9 @@ from django.http import JsonResponse
 from datetime import datetime, date, time, timedelta
 from django.utils import timezone
 from django.db.models.functions import Coalesce
+from django.core.exceptions import ValidationError
 
-from .models import Pedido, PedidoEstados, PedidoItem, PedidoAdjunto, PedidoHistorial 
+from .models import Pedido, PedidoEstados, PedidoItem, PedidoAdjunto, PedidoHistorial
 from .forms import (
     PedidoForm,
     PedidoEstadoForm,
@@ -24,17 +25,25 @@ from .forms import (
 )
 from core.models import Producto
 
+
 # -----------------------
 # Helpers / Filtros
 # -----------------------
 
-def _parse_iso_date(s: str) -> date | None:
+def _parse_iso_date(s: str):
     if not s:
         return None
     try:
         return date.fromisoformat(s)
     except Exception:
         return None
+
+def _estado_requiere_factura(estado: str) -> bool:
+    """
+    Estados que requieren tener factura (número y fecha):
+    FACTURA, ARMADO, EN_RUTA, ENTREGADO
+    """
+    return estado in {PedidoEstados.FACTURA, PedidoEstados.ARMADO, PedidoEstados.EN_RUTA, PedidoEstados.ENTREGADO}
 
 def _base_qs(request):
     """
@@ -46,13 +55,10 @@ def _base_qs(request):
     # --- Texto libre: número y cliente ---
     q_raw = (request.GET.get("q") or "").strip()
     if q_raw:
-        # Limpia "#123" -> "123"
         digits = "".join(ch for ch in q_raw if ch.isdigit())
         campo_numero = Pedido._meta.get_field("numero")
         q_block = Q(cliente__nombre__icontains=q_raw)
 
-        # Si es IntegerField: busca por igualdad numérica (si hay dígitos)
-        # Si es CharField: permite icontains del texto original y/o de los dígitos
         if isinstance(campo_numero, models.IntegerField):
             if digits:
                 try:
@@ -60,7 +66,6 @@ def _base_qs(request):
                 except ValueError:
                     pass
         else:
-            # CharField / Text-like
             q_block |= Q(numero__icontains=q_raw)
             if digits:
                 q_block |= Q(numero__icontains=digits)
@@ -73,15 +78,13 @@ def _base_qs(request):
 
     d = _parse_iso_date(desde_str)
     h = _parse_iso_date(hasta_str)
-
-    tz = timezone.get_current_timezone()  # debería ser America/Santiago en settings
+    tz = timezone.get_current_timezone()
 
     if d:
         start_dt = timezone.make_aware(datetime.combine(d, time.min), tz)
         qs = qs.filter(fecha_creado__gte=start_dt)
 
     if h:
-        # Inclusivo hasta el día 'h': usamos < (h + 1 día) 00:00
         end_dt = timezone.make_aware(datetime.combine(h + timedelta(days=1), time.min), tz)
         qs = qs.filter(fecha_creado__lt=end_dt)
 
@@ -117,7 +120,6 @@ def pedidos_view(request):
     else:
         qs_tabla = qs_base
 
-    # Performance para la mini-lista de productos en la tabla
     qs_tabla = qs_tabla.prefetch_related("items__producto__unidad")
 
     paginator = Paginator(qs_tabla, 15)
@@ -156,11 +158,24 @@ def pedido_crear(request):
         return redirect("pedidos")
 
     form = PedidoForm(request.POST)
-    # instance=Pedido() para que el formset tenga parent aunque sea nuevo
     formset = PedidoItemFormSetCreate(request.POST, prefix="items", instance=Pedido())
 
     if form.is_valid() and formset.is_valid():
+        # Validación extra: si el estado elegido requiere factura, debe venir número (y fecha)
+        estado_obj = form.cleaned_data.get("estado") or PedidoEstados.RECIBIDO
+        factura_numero = form.cleaned_data.get("factura_numero")
+        fecha_factura = form.cleaned_data.get("fecha_factura")
+
+        if _estado_requiere_factura(estado_obj) and not factura_numero:
+            messages.error(request, "Debes indicar el número de factura para crear en este estado.")
+            return redirect("pedidos")
+
         pedido = form.save()
+
+        # Si se creó en estado que requiere factura y vino el folio, nos aseguramos de setearlo
+        if _estado_requiere_factura(pedido.estado) and factura_numero and not pedido.factura_numero:
+            pedido.set_factura(factura_numero, fecha_factura, save=True)
+
         formset.instance = pedido
         items = formset.save(commit=False)
 
@@ -201,7 +216,7 @@ def pedido_detalle_modal(request, pk):
         pk=pk
     )
 
-    # Precalcular adjuntos seguros (no usar .url en el template directamente)
+    # Precalcular adjuntos seguros
     adjuntos_safe = []
     IMG_EXTS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif")
 
@@ -223,10 +238,10 @@ def pedido_detalle_modal(request, pk):
 
         is_image = lower_name.endswith(IMG_EXTS)
         adjuntos_safe.append({
-            "url": url,           # None si no disponible
-            "name": name,         # nombre legible
-            "is_image": is_image, # booleana
-            "fecha": a.subido_en, # datetime
+            "url": url,
+            "name": name,
+            "is_image": is_image,
+            "fecha": a.subido_en,
         })
 
     return render(request, "pedidos/_pedido_modal_detalle.html", {
@@ -249,7 +264,21 @@ def pedido_editar(request, pk):
         formset = PedidoItemFormSetEdit(request.POST, instance=pedido, prefix="items")
 
         if form.is_valid() and formset.is_valid():
+            # Validación extra por si el usuario cambia estado en el mismo form
+            nuevo_estado = form.cleaned_data.get("estado") or pedido.estado
+            factura_numero = form.cleaned_data.get("factura_numero")
+            fecha_factura = form.cleaned_data.get("fecha_factura")
+
+            if _estado_requiere_factura(nuevo_estado) and not (pedido.factura_numero or factura_numero):
+                messages.error(request, "Debes indicar el número de factura antes de avanzar a ese estado.")
+                return redirect("pedidos")
+
             pedido = form.save()
+
+            # Si requiere factura y vino ahora, setearla
+            if _estado_requiere_factura(pedido.estado) and factura_numero and not pedido.factura_numero:
+                pedido.set_factura(factura_numero, fecha_factura, save=True)
+
             items = formset.save(commit=False)
 
             # Crear/actualizar ítems (fallback precio entero desde Producto)
@@ -260,7 +289,6 @@ def pedido_editar(request, pk):
                     it.precio_unitario = Decimal(base).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
                 it.save()
 
-            # Eliminar los marcados
             for it in formset.deleted_objects:
                 it.delete()
 
@@ -268,18 +296,23 @@ def pedido_editar(request, pk):
             for f in request.FILES.getlist("adjuntos"):
                 PedidoAdjunto.objects.create(pedido=pedido, archivo=f, nombre=f.name)
 
-            # Validar transición de estado
-            nuevo_estado = pedido.estado
-            if original_estado != nuevo_estado and not pedido.can_change_to(nuevo_estado):
+            # Validar transición de estado (por si cambió con respecto al original)
+            if original_estado != pedido.estado and not pedido.can_change_to(pedido.estado):
                 transaction.set_rollback(True)
-                messages.error(request, f"No puedes pasar de {original_estado} a {nuevo_estado}.")
+                messages.error(request, f"No puedes pasar de {original_estado} a {pedido.estado}.")
             else:
-                if original_estado != nuevo_estado:
-                    # Si tu change_estado no acepta actor, el try/except lo maneja
+                if original_estado != pedido.estado:
                     try:
-                        pedido.change_estado(nuevo_estado, actor=request.user, nota="Cambio desde edición")
-                    except TypeError:
-                        pedido.change_estado(nuevo_estado, nota="Cambio desde edición")
+                        # Pasamos folio si aún no estaba seteado
+                        kwargs = {}
+                        if _estado_requiere_factura(pedido.estado) and factura_numero and not pedido.factura_numero:
+                            kwargs["factura_numero"] = factura_numero
+                            kwargs["fecha_factura"] = fecha_factura
+                        pedido.change_estado(pedido.estado, nota="Cambio desde edición", **kwargs)
+                    except ValidationError as e:
+                        transaction.set_rollback(True)
+                        messages.error(request, "; ".join(e.messages))
+                        return redirect("pedidos")
 
                 pedido.recalc_monto()
                 messages.success(request, f"Pedido {pedido.numero} actualizado.")
@@ -336,7 +369,19 @@ def pedido_editar_modal(request, pk):
 
     if form.is_valid() and formset.is_valid():
         original_estado = pedido.estado
+
+        nuevo_estado = form.cleaned_data.get("estado") or pedido.estado
+        factura_numero = form.cleaned_data.get("factura_numero")
+        fecha_factura = form.cleaned_data.get("fecha_factura")
+
+        if _estado_requiere_factura(nuevo_estado) and not (pedido.factura_numero or factura_numero):
+            return JsonResponse({"ok": False, "message": "Debes indicar el número de factura para este estado."}, status=400)
+
         pedido = form.save()
+
+        if _estado_requiere_factura(pedido.estado) and factura_numero and not pedido.factura_numero:
+            pedido.set_factura(factura_numero, fecha_factura, save=True)
+
         items = formset.save(commit=False)
 
         # Fallback de precio a precio de producto (entero)
@@ -354,16 +399,20 @@ def pedido_editar_modal(request, pk):
             PedidoAdjunto.objects.create(pedido=pedido, archivo=f, nombre=f.name)
 
         # Validar transición
-        nuevo_estado = pedido.estado
-        if original_estado != nuevo_estado and not pedido.can_change_to(nuevo_estado):
+        if original_estado != pedido.estado and not pedido.can_change_to(pedido.estado):
             transaction.set_rollback(True)
-            return JsonResponse({"ok": False, "message": f"No puedes pasar de {original_estado} a {nuevo_estado}."}, status=400)
+            return JsonResponse({"ok": False, "message": f"No puedes pasar de {original_estado} a {pedido.estado}."}, status=400)
 
-        if original_estado != nuevo_estado:
+        if original_estado != pedido.estado:
             try:
-                pedido.change_estado(nuevo_estado, actor=request.user, nota="Cambio desde edición (modal)")
-            except TypeError:
-                pedido.change_estado(nuevo_estado, nota="Cambio desde edición (modal)")
+                kwargs = {}
+                if _estado_requiere_factura(pedido.estado) and factura_numero and not pedido.factura_numero:
+                    kwargs["factura_numero"] = factura_numero
+                    kwargs["fecha_factura"] = fecha_factura
+                pedido.change_estado(pedido.estado, nota="Cambio desde edición (modal)", **kwargs)
+            except ValidationError as e:
+                transaction.set_rollback(True)
+                return JsonResponse({"ok": False, "message": "; ".join(e.messages)}, status=400)
 
         pedido.recalc_monto()
         return JsonResponse({"ok": True, "message": f"Pedido {pedido.numero} actualizado."})
@@ -399,9 +448,21 @@ def pedido_cambiar_estado(request, pk):
     form = PedidoEstadoForm(request.POST, pedido=pedido, instance=pedido)
     if form.is_valid():
         nuevo = form.cleaned_data["estado"]
+        factura_numero = form.cleaned_data.get("factura_numero")
+        fecha_factura = form.cleaned_data.get("fecha_factura")
+
         try:
-            pedido.change_estado(nuevo, nota="Cambio rápido")
+            kwargs = {}
+
+            if _estado_requiere_factura(nuevo) and factura_numero and not pedido.factura_numero:
+                kwargs["factura_numero"] = factura_numero
+                kwargs["fecha_factura"] = fecha_factura
+
+            pedido.change_estado(nuevo, nota="Cambio rápido", **kwargs)
             messages.success(request, f"Estado del pedido {pedido.numero} cambiado a {pedido.get_estado_display()}.")
+
+        except ValidationError as e:
+            messages.error(request, "; ".join(e.messages))
         except Exception as e:
             messages.error(request, str(e))
     else:
@@ -415,8 +476,6 @@ def pedido_cambiar_estado(request, pk):
 # -----------------------
 
 def pantalla_pedidos(request):
-    # Última vez que el pedido entró a su estado ACTUAL:
-    #   comparamos Pedido.estado (OuterRef) con historial.estado_nuevo
     last_state_dt = (
         PedidoHistorial.objects
         .filter(pedido_id=OuterRef("pk"), estado_nuevo=OuterRef("estado"))
@@ -428,7 +487,6 @@ def pantalla_pedidos(request):
         Pedido.objects
         .select_related("cliente")
         .only("id", "numero", "estado", "fecha_creado", "cliente__nombre")
-        # estado_ts = última vez que entró a ese estado (o fecha_creado si no hay historial)
         .annotate(
             estado_ts=Coalesce(
                 Subquery(last_state_dt, output_field=DateTimeField()),

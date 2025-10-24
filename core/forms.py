@@ -1,3 +1,4 @@
+import re
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -8,8 +9,15 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.forms import ModelForm, inlineformset_factory
 from django import forms
+from core.validators import validar_rut, limpiar_rut
 
 User = get_user_model()
+
+def rut_base_sin_dv(raw_rut: str) -> str:
+    s = re.sub(r'[^0-9kK]', '', str(raw_rut or ''))
+    if len(s) >= 2:
+        return re.sub(r'^0+', '', s[:-1]) or s[:-1]
+    return s
 
 # EMAIL LOGIN
 
@@ -28,116 +36,83 @@ class EmailLoginForm(forms.Form):
 AuthUser = get_user_model()
 
 class UsuarioCreateForm(forms.ModelForm):
-    password1 = forms.CharField(
-        label="Contraseña",
-        widget=forms.PasswordInput(attrs={"class": "form-control"}),
-        required=False
-    )
-    password2 = forms.CharField(
-        label="Repetir contraseña",
-        widget=forms.PasswordInput(attrs={"class": "form-control"}),
-        required=False
-    )
-
     class Meta:
         model = Usuario
-        fields = ["nombre", "apellido", "correo", "telefono", "rol", "tipo_vinculo", "activo", "foto"]
+        fields = ["rut", "nombre", "apellido", "correo", "telefono", "rol", "tipo_vinculo", "activo", "foto"]
         widgets = {
+            "rut": forms.TextInput(attrs={"class": "form-control", "placeholder": "12.345.678-9"}),
             "nombre": forms.TextInput(attrs={"class": "form-control"}),
             "apellido": forms.TextInput(attrs={"class": "form-control"}),
             "correo": forms.EmailInput(attrs={"class": "form-control"}),
             "telefono": forms.TextInput(attrs={"class": "form-control"}),
             "rol": forms.Select(attrs={"class": "form-select"}),
-            "tipo_vinculo": forms.Select(attrs={"class": "form-select"}),  # choices: Interno / Externo
+            "tipo_vinculo": forms.Select(attrs={"class": "form-select"}),
             "foto": forms.ClearableFileInput(attrs={"class": "form-control"}),
         }
 
+    def clean_rut(self):
+        rut = (self.cleaned_data.get("rut") or "").strip()
+        # Limpieza básica de formato (permitimos puntos/guion/kK)
+        if not rut:
+            raise ValidationError("El RUT es obligatorio.")
+        # Puedes agregar validación de DV más adelante si quieres
+        return rut
+
     def clean(self):
         cleaned = super().clean()
-        tipo = (cleaned.get("tipo_vinculo") or "").strip().lower()
-        p1 = cleaned.get("password1")
-        p2 = cleaned.get("password2")
+        correo = (cleaned.get("correo") or "").strip()
+        rut    = (cleaned.get("rut") or "").strip()
 
-        if tipo == "interno":
-            # Para internos, la contraseña es obligatoria
-            if not p1 or not p2:
-                raise forms.ValidationError("Para usuarios internos, la contraseña es obligatoria.")
-            if p1 != p2:
-                raise forms.ValidationError("Las contraseñas no coinciden.")
-        else:
-            # Para externos, asegúrate de que NO se esté intentando setear password
-            if p1 or p2:
-                raise forms.ValidationError("Los usuarios externos no requieren contraseña.")
+        # Evitar conflicto: que no exista otro Usuario con mismo correo/rut
+        if correo and Usuario.objects.filter(correo__iexact=correo).exists():
+            self.add_error("correo", "Ya existe un usuario con este correo.")
+        if rut and Usuario.objects.filter(rut__iexact=rut).exists():
+            self.add_error("rut", "Ya existe un usuario con este RUT.")
         return cleaned
 
+    @transaction.atomic
     def save(self, commit=True):
-            """
-            Crea/actualiza el perfil Usuario y, si es INTERNO, asegura un auth.User con ese correo,
-            y **lo enlaza** en usuario.auth_user. Si es EXTERNO, desactiva/unlink si existiera.
-            """
-            usuario = super().save(commit=False)
-            correo = (self.cleaned_data.get("correo") or "").strip()
-            tipo   = (self.cleaned_data.get("tipo_vinculo") or "").strip().lower()
-            activo = bool(self.cleaned_data.get("activo"))
+        usuario: Usuario = super().save(commit=False)
 
-            if commit:
-                usuario.save()
+        correo = (self.cleaned_data.get("correo") or "").strip()
+        rut    = (self.cleaned_data.get("rut") or "").strip()
+        activo = bool(self.cleaned_data.get("activo"))
 
-            AuthUser = get_user_model()
-            try:
-                auth_user = AuthUser.objects.filter(email__iexact=correo).first()
+        # 1) Crear/actualizar auth_user por correo
+        au = AuthUser.objects.filter(Q(username__iexact=correo) | Q(email__iexact=correo)).first()
+        if not au:
+            au = AuthUser(username=correo, email=correo)
 
-                if tipo == "interno":
-                    if not auth_user:
-                        auth_user = AuthUser.objects.create(
-                            username=correo,
-                            email=correo,
-                            is_active=activo,
-                        )
-                    # Setear/actualizar password
-                    password = self.cleaned_data.get("password1")
-                    if password:
-                        auth_user.set_password(password)
-                    auth_user.is_active = activo
-                    auth_user.save()
+        # 2) Sincronizar datos básicos + activar
+        au.first_name = usuario.nombre
+        au.last_name  = usuario.apellido
+        au.email      = correo
+        au.username   = correo
+        au.is_active  = activo
 
-                    if usuario.auth_user_id != auth_user.pk:
-                        usuario.auth_user = auth_user
-                        usuario.save(update_fields=["auth_user"])
+        # 3) Setear password = RUT base sin DV
+        pwd = rut_base_sin_dv(rut)
+        if not pwd:
+            # Si por alguna razón el RUT no permite obtener base, evitamos dejar password vacío
+            raise ValidationError("No se pudo generar la contraseña desde el RUT. Verifica el formato.")
+        au.set_password(pwd)
+        au.save()
 
-                else:
-                    # EXTERNO: no debe poder entrar
-                    if auth_user:
-                        auth_user.is_active = False
-                        auth_user.save()
+        # 4) Enlazar perfil
+        usuario.auth_user = au
 
-                    if usuario.auth_user_id is not None:
-                        usuario.auth_user = None
-                        usuario.save(update_fields=["auth_user"])
-
-            except Exception:
-                # evita romper el flujo por errores de sync; loguéalo si quieres
-                pass
-
-            return usuario
+        if commit:
+            usuario.save()
+            self.save_m2m()
+        return usuario
 
 
 class UsuarioUpdateForm(forms.ModelForm):
-    password1 = forms.CharField(
-        label="Nueva contraseña",
-        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
-        required=False,
-    )
-    password2 = forms.CharField(
-        label="Repetir nueva contraseña",
-        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
-        required=False,
-    )
-
     class Meta:
         model = Usuario
-        fields = ["nombre", "apellido", "correo", "telefono", "tipo_vinculo", "rol", "activo", "foto"]
+        fields = ["rut", "nombre", "apellido", "correo", "telefono", "tipo_vinculo", "rol", "activo", "foto"]
         widgets = {
+            "rut": forms.TextInput(attrs={"class": "form-control", "placeholder": "12.345.678-9"}),
             "nombre": forms.TextInput(attrs={"class": "form-control"}),
             "apellido": forms.TextInput(attrs={"class": "form-control"}),
             "correo": forms.EmailInput(attrs={"class": "form-control", "autocomplete": "email"}),
@@ -156,79 +131,55 @@ class UsuarioUpdateForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        p1 = (cleaned.get("password1") or "").strip()
-        p2 = (cleaned.get("password2") or "").strip()
         correo = (cleaned.get("correo") or "").strip()
-        tipo = (cleaned.get("tipo_vinculo") or "").strip().lower()
+        rut    = (cleaned.get("rut") or "").strip()
 
-        # Password opcional
-        if p1 or p2:
-            if p1 != p2:
-                self.add_error("password2", "Las contraseñas no coinciden.")
-            else:
-                try:
-                    validate_password(p1)
-                except ValidationError as e:
-                    self.add_error("password1", "; ".join(e.messages))
-
-        # INTERNOS: si existe un auth_user con ese correo y está enlazado a OTRO perfil, bloquear
-        if tipo == "interno" and correo:
-            AuthUser = get_user_model()
-            au = AuthUser.objects.filter(Q(username__iexact=correo) | Q(email__iexact=correo)).first()
-            if au:
-                # ¿Ese auth_user ya está usado por otro perfil?
-                conflict = Usuario.objects.filter(auth_user=au).exclude(pk=self.instance.pk).exists()
-                if conflict:
-                    self.add_error("correo", "Este correo ya está vinculado a otro perfil interno.")
-        # EXTERNOS: no bloqueamos; en save() se desenlaza y desactiva si corresponde.
-
+        # Conflictos con otros perfiles
+        if correo and Usuario.objects.filter(correo__iexact=correo).exclude(pk=self.instance.pk).exists():
+            self.add_error("correo", "Este correo ya está usado por otro perfil.")
+        if rut and Usuario.objects.filter(rut__iexact=rut).exclude(pk=self.instance.pk).exists():
+            self.add_error("rut", "Este RUT ya está usado por otro perfil.")
         return cleaned
 
     @transaction.atomic
     def save(self, commit=True):
         usuario: Usuario = super().save(commit=False)
-        correo  = (self.cleaned_data.get("correo") or "").strip()
-        tipo    = (self.cleaned_data.get("tipo_vinculo") or "").strip().lower()
-        activo  = bool(self.cleaned_data.get("activo"))
 
-        AuthUser = get_user_model()
+        correo_nuevo = (self.cleaned_data.get("correo") or "").strip()
+        rut_nuevo    = (self.cleaned_data.get("rut") or "").strip()
+        activo       = bool(self.cleaned_data.get("activo"))
 
-        if tipo == "interno":
-            # Reusar enlazado o buscar por correo; crear si no existe
-            user = usuario.auth_user
-            if not user and correo:
-                user = AuthUser.objects.filter(Q(username__iexact=correo) | Q(email__iexact=correo)).first()
-            if not user:
-                user = AuthUser(username=correo or None, email=correo or "")
+        # 1) Resolver/crear auth_user
+        au = usuario.auth_user
+        if not au:
+            au = AuthUser.objects.filter(Q(username__iexact=correo_nuevo) | Q(email__iexact=correo_nuevo)).first()
+            if not au:
+                au = AuthUser(username=correo_nuevo or None, email=correo_nuevo or "")
 
-            # Seguridad: evitar robar un auth_user ya usado por OTRO perfil
-            if Usuario.objects.filter(auth_user=user).exclude(pk=usuario.pk).exists():
-                raise ValidationError("El usuario de autenticación ya está vinculado a otro perfil.")
+        # 2) Seguridad: el mismo auth_user no debe estar vinculado a otro perfil
+        conflict = Usuario.objects.filter(auth_user=au).exclude(pk=usuario.pk).exists()
+        if conflict:
+            raise ValidationError("El usuario de autenticación ya está vinculado a otro perfil.")
 
-            # Sincronizar datos básicos
-            user.first_name = usuario.nombre
-            user.last_name  = usuario.apellido
-            if correo:
-                user.username = correo
-                user.email    = correo
-            user.is_active = activo
+        # 3) Sincronizar datos básicos + activar
+        au.first_name = usuario.nombre
+        au.last_name  = usuario.apellido
+        if correo_nuevo:
+            au.username = correo_nuevo
+            au.email    = correo_nuevo
+        au.is_active  = activo
 
-            p1 = (self.cleaned_data.get("password1") or "").strip()
-            if p1:
-                user.set_password(p1)
+        # 4) Si cambió el RUT (o si el usuario no tenía password razonable), reseteamos password
+        pwd = rut_base_sin_dv(rut_nuevo)
+        if not pwd:
+            raise ValidationError("No se pudo generar la contraseña desde el RUT. Verifica el formato.")
+        # Política: siempre re-sincronizamos pass según RUT actual
+        au.set_password(pwd)
+        au.save()
 
-            user.save()
-
-            # Enlazar si no estaba
-            if usuario.auth_user_id != user.pk:
-                usuario.auth_user = user
-
-        else:
-            # EXTERNO: desenlazar y desactivar si tuviera auth_user
-            if usuario.auth_user_id:
-                usuario.auth_user.is_active = False
-                usuario.auth_user.save(update_fields=["is_active"])
-                usuario.auth_user = None
+        # 5) Enlazar si no estaba
+        if usuario.auth_user_id != au.pk:
+            usuario.auth_user = au
 
         if commit:
             usuario.save()
@@ -313,7 +264,31 @@ class ProductoUpdateForm(ProductoCreateForm):
 class ClienteForm(forms.ModelForm):
     class Meta:
         model = Cliente
-        fields = ["nombre", "activo"]
+        fields = ["rut", "nombre", "activo"]  # ← incluye RUT
+
+        # (Opcional) widgets/mensajes amigables:
+        widgets = {
+            "rut": forms.TextInput(attrs={"placeholder": "12.345.678-5", "maxlength": 12}),
+            "nombre": forms.TextInput(attrs={"maxlength": 100}),
+        }
+        error_messages = {
+            "rut": {
+                "unique": "Ya existe un cliente con ese RUT.",
+                "required": "El RUT es obligatorio.",
+            },
+            "nombre": {
+                "unique": "Ya existe un cliente con ese nombre.",
+                "required": "El nombre es obligatorio.",
+            },
+        }
+
+    def clean_rut(self):
+        rut_raw = (self.cleaned_data.get("rut") or "").strip()
+        if not rut_raw:
+            raise ValidationError("El RUT es obligatorio.")
+        # Valida DV y formato; luego normaliza a 'XXXXXXXXDV'
+        validar_rut(rut_raw)
+        return limpiar_rut(rut_raw)
 
     def clean_nombre(self):
         nombre = (self.cleaned_data.get("nombre") or "").strip()

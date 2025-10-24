@@ -6,7 +6,7 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("", RedirectView.as_view(pattern_name="login", permanent=False)),  # "/" -> "/login/"
+    path("", RedirectView.as_view(pattern_name="login", permanent=False)),
     path("", include("core.urls")),
     path('pedidos/', include('pedidos.urls')),
 ]

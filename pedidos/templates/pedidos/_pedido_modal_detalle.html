@@ -3,8 +3,14 @@
 <div class="modal-header bg-body-tertiary border-0 rounded-top-4 py-2 px-3">
   <div class="d-flex flex-column">
     <div class="d-flex align-items-center gap-2">
-      <span class="badge rounded-pill bg-dark-subtle text-dark-emphasis">#{{ pedido.numero }}</span>
       <span class="fw-semibold small">{{ pedido.cliente.nombre }}</span>
+
+      {# --- NUEVO: chip de factura si existe --- #}
+      {% if pedido.factura_numero %}
+        <span class="badge rounded-pill text-bg-light">
+          Factura #{{ pedido.factura_numero }}
+        </span>
+      {% endif %}
     </div>
     <small class="text-muted">
       Creado: {{ pedido.fecha_creado|date:"d/m/Y H:i" }} · Actualizado: {{ pedido.fecha_actualizado|date:"d/m/Y H:i" }}
@@ -39,6 +45,26 @@
             <dt class="col-4 text-muted">Cliente</dt><dd class="col-8 text-truncate">{{ pedido.cliente.nombre }}</dd>
             <dt class="col-4 text-muted">N° Pedido</dt><dd class="col-8">#{{ pedido.numero }}</dd>
             <dt class="col-4 text-muted">Estado</dt><dd class="col-8">{{ pedido.get_estado_display }}</dd>
+
+            {# --- NUEVO: Datos de factura --- #}
+            <dt class="col-4 text-muted">N° Factura</dt>
+            <dd class="col-8">
+              {% if pedido.factura_numero %}
+                #{{ pedido.factura_numero }}
+              {% else %}
+                —
+              {% endif %}
+            </dd>
+
+            <dt class="col-4 text-muted">Fecha factura</dt>
+            <dd class="col-8">
+              {% if pedido.fecha_factura %}
+                {{ pedido.fecha_factura|date:"d/m/Y" }}
+              {% else %}
+                —
+              {% endif %}
+            </dd>
+
             <dt class="col-4 text-muted">Notas</dt><dd class="col-8 text-truncate">{{ pedido.notas|default:"—" }}</dd>
           </dl>
         </div>

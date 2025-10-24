@@ -46,6 +46,8 @@
   .js-table-usuarios > :not(caption) > * > * { padding-block: .55rem; }
   .badge.rounded-pill { font-weight: 500; letter-spacing: .2px; }
   .table-hover tbody tr:hover { background-color: var(--bs-light-bg-subtle); }
+  .ts-dropdown { z-index: 1085 !important; }
+
 </style>
 
 <div class="container-fluid py-1">
@@ -238,22 +240,23 @@
               <div class="btn-group btn-group-sm gap-2" role="group" aria-label="Acciones usuario">
                 <!-- Ver -->
                 <button type="button"
-                        class="btn btn-light border-0 px-2"
-                        data-bs-toggle="modal"
-                        data-bs-target="#modalVerUsuario"
-                        data-suc-url="{% url 'usuario_sucursales_partial' u.id %}"
-                        data-nombre="{{ u.nombre|default:''|escape }}"
-                        data-apellido="{{ u.apellido|default:''|escape }}"
-                        data-rol="{{ u.rol.nombre|default:''|escape }}"
-                        data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
-                        data-activo="{{ u.activo|yesno:'1,0' }}"
-                        data-correo="{{ u.correo|default:''|escape }}"
-                        data-telefono="{{ u.telefono|default:''|escape }}"
-                        data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
-                        data-foto="{% if u.foto %}{{ u.foto.url|escape }}{% endif %}"
-                        data-bs-toggle-second="tooltip" data-bs-title="Ver">
-                  <i class="ri-id-card-line"></i>
-                </button>
+                          class="btn btn-light border-0 px-2"
+                          data-bs-toggle="modal"
+                          data-bs-target="#modalVerUsuario"
+                          data-suc-url="{% url 'usuario_sucursales_partial' u.id %}"
+                          data-nombre="{{ u.nombre|default:''|escape }}"
+                          data-apellido="{{ u.apellido|default:''|escape }}"
+                          data-rol="{{ u.rol.nombre|default:''|escape }}"
+                          data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
+                          data-activo="{{ u.activo|yesno:'1,0' }}"
+                          data-correo="{{ u.correo|default:''|escape }}"
+                          data-telefono="{{ u.telefono|default:''|escape }}"
+                          data-rut="{{ u.rut|default:''|escape }}"
+                          data-creado="{{ u.creado_en|date:'d/m/Y H:i' }}"
+                          data-foto="{% if u.foto %}{{ u.foto.url|escape }}{% endif %}"
+                          data-bs-toggle-second="tooltip" data-bs-title="Ver">
+                    <i class="ri-id-card-line"></i>
+                  </button>
 
                 <!-- Editar -->
                 <button type="button"
@@ -267,6 +270,7 @@
                         data-apellido="{{ u.apellido|default:''|escape }}"
                         data-correo="{{ u.correo|default:''|escape }}"
                         data-telefono="{{ u.telefono|default:''|escape }}"
+                        data-rut="{{ u.rut|default:''|escape }}"
                         data-rol-id="{{ u.rol_id }}"
                         data-rol-nombre="{{ u.rol.nombre|default:''|escape }}"
                         data-tipo="{{ u.tipo_vinculo|default:''|escape }}"
@@ -330,6 +334,7 @@
         <!-- Body (SCROLLEA AQUÍ) -->
         <div class="modal-body py-3" style="flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;">
           <div class="row g-3">
+
             <!-- Datos personales -->
             <div class="col-12 col-md-6">
               <label class="form-label small mb-1">Nombre</label>
@@ -340,6 +345,14 @@
               <label class="form-label small mb-1">Apellido</label>
               {{ form.apellido }}
               {% for e in form.apellido.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            </div>
+
+            <!-- RUT -->
+            <div class="col-12 col-md-6">
+              <label class="form-label small mb-1">RUT</label>
+              {{ form.rut }}
+              {% for e in form.rut.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+              <div class="form-text">La <strong>contraseña</strong> se generará automáticamente desde el RUT <em>sin puntos, sin guion y sin DV</em>.</div>
             </div>
 
             <div class="col-12 col-md-6">
@@ -377,15 +390,7 @@
               {% for e in form.foto.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
             </div>
 
-            <!-- Contraseñas -->
-            <div class="col-12 col-md-6 password-block">
-              <label class="form-label small mb-1">Contraseña</label>
-              {{ form.password1 }}
-            </div>
-            <div class="col-12 col-md-6 password-block">
-              <label class="form-label small mb-1">Repetir contraseña</label>
-              {{ form.password2 }}
-            </div>
+            <!-- (SIN contraseñas; se generan por RUT) -->
           </div>
 
           <!-- ===== Asignación de Sucursales (formset) ===== -->
@@ -429,11 +434,9 @@
                     </div>
                   </div>
                 {% empty %}
-                  <!-- Si no hay filas iniciales, no pasa nada: se añadirán con el botón -->
                 {% endfor %}
               </div>
 
-              <!-- Botón Agregar fila pegado abajo -->
               <div class="d-flex gap-2 mt-2"
                    style="position:sticky; bottom:0; background:var(--bs-body-bg); border-top:1px solid var(--bs-border-color); padding-top:.5rem; z-index:1;">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddAsg">
@@ -458,7 +461,6 @@
           </button>
         </div>
       </form>
-
     </div>
   </div>
 </div>
@@ -547,6 +549,9 @@
             </div>
 
             <dl class="row small mb-0">
+              <dt class="col-5 col-sm-4 text-muted">RUT</dt>
+              <dd class="col-7 col-sm-8" id="ver-rut">—</dd>
+
               <dt class="col-5 col-sm-4 text-muted">Correo</dt>
               <dd class="col-7 col-sm-8" id="ver-correo">—</dd>
 
@@ -556,6 +561,11 @@
               <dt class="col-5 col-sm-4 text-muted">Creado</dt>
               <dd class="col-7 col-sm-8" id="ver-creado">—</dd>
             </dl>
+
+            <div class="small text-muted mt-2">
+              <i class="ri-lock-2-line me-1"></i>
+              La contraseña se genera desde el RUT <em>sin puntos, sin guion y sin DV</em>.
+            </div>
           </div>
         </div>
 
@@ -618,6 +628,13 @@
             <div class="col-12 col-sm-8 col-md-9">
               <div class="row g-3">
 
+                <!-- RUT -->
+                <div class="col-12 col-md-6">
+                  <label for="edit_rut" class="form-label small mb-1">RUT</label>
+                  <input type="text" name="rut" id="edit_rut" class="form-control" maxlength="15" required>
+                  <div class="form-text">La <strong>contraseña</strong> se resetea automáticamente si cambia el RUT (se usa la base sin DV).</div>
+                </div>
+
                 <!-- Datos personales -->
                 <div class="col-12 col-md-6">
                   <label for="edit_nombre" class="form-label small mb-1">Nombre</label>
@@ -662,19 +679,7 @@
                   </div>
                 </div>
 
-                <!-- Contraseña -->
-                <hr class="my-2 password-block">
-                <p class="small text-muted mb-2 password-block">
-                  <i class="ri-lock-2-line me-1"></i>Cambiar contraseña (opcional)
-                </p>
-                <div class="col-12 col-md-6 password-block">
-                  <label for="edit_password1" class="form-label small mb-1">Nueva contraseña</label>
-                  <input type="password" name="password1" id="edit_password1" class="form-control" autocomplete="new-password">
-                </div>
-                <div class="col-12 col-md-6 password-block">
-                  <label for="edit_password2" class="form-label small mb-1">Repetir contraseña</label>
-                  <input type="password" name="password2" id="edit_password2" class="form-control" autocomplete="new-password">
-                </div>
+                <!-- (SIN bloque de contraseñas) -->
 
                 <!-- Creado -->
                 <div class="col-12">
@@ -688,8 +693,7 @@
             </div>
           </div>
 
-          <!-- ===== Asignaciones (solo Reponedor) =====
-               Aquí se cargará vía fetch el partial _asignaciones_formset_edit.html -->
+          <!-- ===== Asignaciones (solo Reponedor) ===== -->
           <div id="asgEditWrapper" class="mt-3 d-none"
                style="max-height: 55vh; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;">
             <!-- el partial se inyecta aquí -->
@@ -795,7 +799,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('ver-nombre').textContent = [nombre, apellido].filter(Boolean).join(' ') || '—';
     document.getElementById('ver-rol').textContent = d.rol || '—';
-    document.getElementById('ver-vinculo').textContent = (d.tipo || '—').charAt(0).toUpperCase() + (d.tipo || '—').slice(1);
+    const tipoTxt = (d.tipo || '').trim();
+    document.getElementById('ver-vinculo').textContent = tipoTxt ? (tipoTxt[0].toUpperCase() + tipoTxt.slice(1)) : '—';
 
     // Estado
     const activoSi = document.getElementById('ver-activo-si');
@@ -804,10 +809,11 @@ document.addEventListener('DOMContentLoaded', function () {
     activoSi.classList.toggle('d-none', !activo);
     activoNo.classList.toggle('d-none',  activo);
 
-    // Contacto
+    // Contacto y RUT
     document.getElementById('ver-correo').textContent = d.correo || '—';
     document.getElementById('ver-telefono').textContent = d.telefono || '—';
     document.getElementById('ver-creado').textContent = d.creado || '—';
+    document.getElementById('ver-rut').textContent = d.rut || '—';
 
     // Foto
     const img = document.getElementById('ver-foto');
@@ -822,7 +828,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const wrap = document.getElementById('verSucursalesWrapper');
     wrap.innerHTML = '<div class="text-muted small">Cargando sucursales…</div>';
 
-    const url = d.sucUrl;
+    const url = d.sucUrl; // data-suc-url -> d.sucUrl (camelCase)
     if (!url) {
       wrap.innerHTML = '<div class="text-danger small">No se encontró la URL de sucursales.</div>';
       return;
@@ -991,6 +997,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('edit_apellido').value = d.apellido || '';
     document.getElementById('edit_correo').value   = d.correo || '';
     document.getElementById('edit_telefono').value = d.telefono || '';
+    document.getElementById('edit_rut').value      = d.rut || '';
 
     // Selects
     const selRol = document.getElementById('edit_rol');
@@ -1077,78 +1084,9 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-
 <!-- =====================================================
-  REABRIR MODAL "CREAR" SI HAY ERRORES DE VALIDACIÓN (Django)
+  MODAL: CREAR USUARIO — Asignaciones Reponedor (sin contraseñas) + Portal dropdown
 ===================================================== -->
-{% if form.errors %}
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    var m = new bootstrap.Modal(document.getElementById('modalCrearUsuario'));
-    m.show();
-  });
-</script>
-{% endif %}
-
-<!--OCULTAR/REVELAR CONTRASEÑA POR VINCULO EN MODAL CREAR -->
-
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  const vinculo = document.getElementById("id_tipo_vinculo");
-  const passBlocks = document.querySelectorAll(".password-block");
-  const pass1 = document.getElementById("id_password1");
-  const pass2 = document.getElementById("id_password2");
-
-  function togglePasswords() {
-    const v = (vinculo.value || "").toLowerCase();
-    const show = v === "interno";
-    passBlocks.forEach(el => el.style.display = show ? "" : "none");
-
-    // Quitar el required cuando sea externo, ponerlo cuando sea interno
-    if (pass1) pass1.required = show;
-    if (pass2) pass2.required = show;
-
-    // Limpia valores si es externo
-    if (!show) {
-      if (pass1) pass1.value = "";
-      if (pass2) pass2.value = "";
-    }
-  }
-
-  if (vinculo) {
-    vinculo.addEventListener("change", togglePasswords);
-    togglePasswords(); // inicial
-  }
-});
-</script>
-
-<!-- OCULTA/VER CONTRASEÑA POR VINCULO EN MODAL EDITAR -->
-
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  const tipoSelect = document.getElementById("edit_tipo");
-  const passBlocks = document.querySelectorAll("#modalEditarUsuario .password-block");
-  const pass1 = document.getElementById("edit_password1");
-  const pass2 = document.getElementById("edit_password2");
-
-  function togglePasswords() {
-    const v = (tipoSelect.value || "").toLowerCase();
-    const interno = v === "interno";
-    passBlocks.forEach(el => el.style.display = interno ? "" : "none");
-
-    // limpiar si es externo
-    if (!interno) {
-      if (pass1) pass1.value = "";
-      if (pass2) pass2.value = "";
-    }
-  }
-  if (tipoSelect) {
-    tipoSelect.addEventListener("change", togglePasswords);
-    togglePasswords(); // inicial cuando se abre
-  }
-});
-</script>
-
 <script>
 document.addEventListener("DOMContentLoaded", function(){
   const formEl       = document.querySelector('#modalCrearUsuario form');
@@ -1158,8 +1096,6 @@ document.addEventListener("DOMContentLoaded", function(){
   const btnAdd       = document.getElementById("btnAddAsg");
 
   const totalForms   = document.querySelector('input[name="asg-TOTAL_FORMS"]');
-  const initialForms = document.querySelector('input[name="asg-INITIAL_FORMS"]');
-
   const getTotal = () => parseInt(totalForms?.value || "0", 10);
 
   function isReponedor(){
@@ -1171,11 +1107,79 @@ document.addEventListener("DOMContentLoaded", function(){
     asgWrapper.classList.toggle("d-none", !isReponedor());
   }
 
-  // Tom Select helpers
+  // Tom Select helpers (con portal al <body> para evitar recorte en contenedores con overflow)
   function initPickers(scope){
     scope.querySelectorAll?.(".js-sucursal-picker").forEach(el=>{
-      if (window.TomSelect && !el.tomselect) {
-        new TomSelect(el, { create:false, allowEmptyOption:true, maxOptions:5000 });
+      if (!window.TomSelect || el.tomselect) return;
+
+      const ts = new TomSelect(el, {
+        create:false,
+        allowEmptyOption:true,
+        maxOptions:5000,
+        maxItems:1,
+
+        onInitialize() {
+          // Mover dropdown al body (portal)
+          const dd = this.dropdown; // <div class="ts-dropdown">
+          if (dd && dd.parentNode !== document.body) {
+            dd.parentNode?.removeChild(dd);
+            document.body.appendChild(dd);
+            dd.style.zIndex = 1085; // por encima del modal Bootstrap
+          }
+        },
+        onFocus() {
+          if (this.isOpen) positionDropdown.call(this);
+        },
+        onDropdownOpen() {
+          positionDropdown.call(this);
+          attachViewportListeners(this);
+        },
+        onDropdownClose() {
+          const dd = this.dropdown;
+          if (dd) dd.style.cssText = 'z-index:1085;';
+          detachViewportListeners(this);
+        }
+      });
+
+      // --- helpers internos para portal/posición ---
+      function viewportScrollHandler(){
+        if (ts.isOpen) positionDropdown.call(ts);
+      }
+      function attachViewportListeners(instance){
+        instance._portalListeners = instance._portalListeners || [];
+        const fn = viewportScrollHandler;
+        instance._portalListeners.push(['scroll', fn], ['resize', fn]);
+        window.addEventListener('scroll', fn, true);
+        window.addEventListener('resize', fn, true);
+      }
+      function detachViewportListeners(instance){
+        (instance._portalListeners || []).forEach(([evt, fn])=>{
+          window.removeEventListener(evt, fn, true);
+        });
+        instance._portalListeners = [];
+      }
+      function positionDropdown(){
+        const dd  = this.dropdown;
+        const ctl = this.control;
+        if (!dd || !ctl) return;
+
+        const rect = ctl.getBoundingClientRect();
+
+        dd.style.position = 'fixed';
+        dd.style.top      = rect.bottom + 'px';
+        dd.style.left     = rect.left + 'px';
+        dd.style.width    = rect.width + 'px';
+        dd.style.maxHeight= Math.max(160, window.innerHeight - rect.bottom - 16) + 'px';
+        dd.style.overflowY= 'auto';
+        dd.style.zIndex   = 1085;
+
+        // Si no cabe abajo, colócalo arriba
+        const ddRect = dd.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const spaceAbove = rect.top;
+        if (spaceBelow < Math.min(ddRect.height, 200) && spaceAbove > spaceBelow) {
+          dd.style.top = Math.max(8, rect.top - ddRect.height) + 'px';
+        }
       }
     });
   }
@@ -1185,7 +1189,7 @@ document.addEventListener("DOMContentLoaded", function(){
     });
   }
 
-  // AGREGAR fila: usar índice = TOTAL_FORMS, luego incrementar
+  // AGREGAR fila
   function addRow(){
     const tpl = document.getElementById("asgEmptyForm");
     if (!tpl || !asgForms || !totalForms) return;
@@ -1194,7 +1198,6 @@ document.addEventListener("DOMContentLoaded", function(){
     const frag  = tpl.content.cloneNode(true);
     const row   = frag.querySelector(".asg-row");
 
-    // Reemplazar __prefix__ por el índice actual
     row.querySelectorAll("[name]").forEach(el => {
       el.name = el.name.replace(/asg-__prefix__-/g, `asg-${index}-`);
     });
@@ -1202,22 +1205,16 @@ document.addEventListener("DOMContentLoaded", function(){
       el.id = el.id.replace(/id_asg-__prefix__-/g, `id_asg-${index}-`);
     });
 
-    // Limpiar valores sin matar el formset:
     row.querySelectorAll("select,input,textarea").forEach(el=>{
       if (el.tagName === "SELECT") el.selectedIndex = 0;
       if (el.type === "number" || el.type === "text") el.value = "";
 
       if (el.type === "checkbox") {
-        // Nunca marcar como eliminado por defecto
         if (el.classList.contains("js-delete-input") || /-DELETE$/.test(el.name)) {
-          el.checked = false; // ← clave
-        }
-        // Activo por defecto en true
-        else if (/-activo$/.test(el.name)) {
+          el.checked = false;
+        } else if (/-activo$/.test(el.name)) {
           el.checked = true;
-        }
-        // Cualquier otro checkbox en false por defecto
-        else {
+        } else {
           el.checked = false;
         }
       }
@@ -1225,12 +1222,11 @@ document.addEventListener("DOMContentLoaded", function(){
     });
 
     asgForms.appendChild(row);
-    totalForms.value = String(index + 1); // ¡incrementa!
-
+    totalForms.value = String(index + 1);
     initPickers(row);
   }
 
-  // ELIMINAR fila: marcar DELETE y ocultar (sin tocar TOTAL_FORMS)
+  // ELIMINAR fila
   function handleRemoveRow(btn){
     const row = btn.closest(".asg-row");
     if (!row) return;
@@ -1246,9 +1242,9 @@ document.addEventListener("DOMContentLoaded", function(){
     row.classList.add("d-none");
   }
 
-  // Antes de enviar: habilita todo (excepto js-delete-input) y no renombres nada
+  // Antes de enviar: habilita todo (excepto js-delete-input)
   formEl?.addEventListener("submit", function(){
-    asgForms.querySelectorAll("input, select, textarea").forEach(el=>{
+    asgForms?.querySelectorAll("input, select, textarea").forEach(el=>{
       if (!el.classList.contains("js-delete-input")) el.disabled = false;
     });
   });
@@ -1267,6 +1263,57 @@ document.addEventListener("DOMContentLoaded", function(){
   // Estado inicial
   toggleAsignaciones();
   if (asgForms) initPickers(asgForms);
+});
+</script>
+
+<!-- =====================================================
+  REABRIR MODAL "CREAR" SI HAY ERRORES DE VALIDACIÓN (Django)
+===================================================== -->
+{% if form.errors %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var m = new bootstrap.Modal(document.getElementById('modalCrearUsuario'));
+    m.show();
+  });
+</script>
+{% endif %}
+
+<!-- =====================================================
+  FORMATEO VISUAL DE RUT EN VIVO (versión corregida)
+===================================================== -->
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  const rutInputs = document.querySelectorAll('input[name="rut"], #id_rut, #edit_rut');
+
+  function cleanRut(value){
+    return value.replace(/[^\dkK]/g, '').toUpperCase();
+  }
+
+  function formatRut(value){
+    let v = cleanRut(value);
+    if (v.length <= 1) return v;
+
+    const cuerpo = v.slice(0, -1);
+    const dv = v.slice(-1);
+    let rev = cuerpo.split('').reverse().join('');
+    let withDots = rev.match(/.{1,3}/g)?.join('.') || '';
+    withDots = withDots.split('').reverse().join('');
+    return `${withDots}-${dv}`;
+  }
+
+  rutInputs.forEach(input => {
+    // Formatea al escribir
+    input.addEventListener('input', e => {
+      const raw = cleanRut(e.target.value);
+      e.target.value = formatRut(raw);
+    });
+
+    // Formatea al cargar el modal si ya hay valor
+    input.addEventListener('focus', () => {
+      const raw = cleanRut(input.value);
+      input.value = formatRut(raw);
+    });
+  });
 });
 </script>
 

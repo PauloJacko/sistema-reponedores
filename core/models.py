@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.conf import settings
 from decimal import Decimal
 from django.db.models import Q
+from django.db import models
+from core.validators import validar_rut, limpiar_rut, formatear_rut
 
 
 rut_validator = RegexValidator(
@@ -60,7 +62,7 @@ class Unidad(models.Model):
 class Producto(models.Model):
     id = models.BigAutoField(primary_key=True)
     nombre = models.CharField(max_length=150)
-    sku = models.CharField(max_length=150, unique=True)
+    sku = models.CharField(max_length=150)  
     descripcion = models.TextField(blank=True, null=True)
     costo = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     precio = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, validators=[MinValueValidator(0)])
@@ -78,14 +80,19 @@ class Producto(models.Model):
 
     class Meta:
         db_table = "producto"
-        indexes = [models.Index(fields=["nombre"]), models.Index(fields=["sku"])]
+        indexes = [
+            models.Index(fields=["nombre"]),
+            models.Index(fields=["sku"]),
+            models.Index(fields=["sku", "unidad"]), 
+        ]
         constraints = [
-            models.UniqueConstraint(fields=["nombre", "sku"], name="uq_producto_nombre_sku")
+            models.UniqueConstraint(fields=["sku", "unidad"], name="uq_producto_sku_unidad"),
         ]
         ordering = ["nombre"]
 
     def __str__(self):
         return f"{self.nombre} ({self.sku})"
+
 
 
 class Rol(models.Model):
@@ -121,6 +128,16 @@ class Usuario(models.Model):
         null=True, blank=True
     )
 
+    rut = models.CharField(
+        max_length=15,
+        unique=True,
+        validators=[RegexValidator(
+            regex=r'^[0-9.\-kK]+$',
+            message='Formato de RUT inválido.'
+        )],
+        help_text="Ej: 12.345.678-9 (se acepta con o sin puntos/guion; se normaliza al crear usuario)."
+    )
+
     nombre = models.CharField(max_length=80)
     apellido = models.CharField(max_length=80)
     correo = models.EmailField(max_length=100, validators=[EmailValidator()], unique=True)
@@ -143,8 +160,6 @@ class Usuario(models.Model):
     @property
     def nombre_completo(self):
         return f"{self.nombre} {self.apellido}".strip()
-
-
 
 
 # =========================
@@ -235,10 +250,16 @@ class Comuna(models.Model):
 # =========================
 
 class Cliente(models.Model):
-    """
-    Cliente = entidad compradora (ej: Walmart/Líder, Cencosud/Jumbo, Minimarket La Juanita).
-    """
+
     id = models.BigAutoField(primary_key=True)
+    rut = models.CharField(
+        max_length=12,
+        unique=True,
+        validators=[validar_rut],
+        help_text="Ej: 12.345.678-5 (se valida DV; se almacena sin puntos ni guion).",
+        verbose_name="RUT",
+    )
+
     nombre = models.CharField(max_length=100, unique=True)
     activo = models.BooleanField(default=True)
     creado_en = models.DateTimeField(auto_now_add=True)
@@ -247,6 +268,15 @@ class Cliente(models.Model):
     class Meta:
         db_table = 'cliente'
         ordering = ['nombre']
+
+    def save(self, *args, **kwargs):
+        if self.rut:
+            self.rut = limpiar_rut(self.rut)
+        super().save(*args, **kwargs)
+
+    @property
+    def rut_formateado(self) -> str:
+        return formatear_rut(self.rut)
 
     def __str__(self):
         return self.nombre

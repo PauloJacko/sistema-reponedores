@@ -18,7 +18,7 @@ from .views import (
 from .views_informes import (
     informes_view,
     informes_reponedor_view,
-    informes_reposicion_view,
+    informes_reposicion_view, informes_reponedor_excel,
 )
 
 urlpatterns = [
@@ -84,5 +84,8 @@ urlpatterns = [
     # REPOSICIONES (form en sala)
     path("reposiciones/", reposicion_view, name="reposicion"),
     path("reposiciones/operador/", reposicion_operador_view, name="reposicion_operador"),
+    path("informes/reponedor/<int:usuario_id>/excel/", informes_reponedor_excel, name="informes_reponedor_excel"),
+
+    
 ]
 

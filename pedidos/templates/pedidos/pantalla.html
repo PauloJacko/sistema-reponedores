@@ -224,7 +224,13 @@
             <ul class="queue">
               {% for p in recepcion %}
                 <li class="card-row">
-                  <div class="num">#{{ p.numero }}</div>
+                  <div class="num">
+                    {% if p.factura_numero %}
+                      #{{ p.factura_numero }}
+                    {% else %}
+                      —
+                    {% endif %}
+                  </div>
                   <div class="meta">
                     <div class="cliente">{{ p.cliente.nombre }}</div>
                     <div class="sub">
@@ -253,7 +259,13 @@
             <ul class="queue">
               {% for p in facturado %}
                 <li class="card-row">
-                  <div class="num">#{{ p.numero }}</div>
+                  <div class="num">
+                    {% if p.factura_numero %}
+                      #{{ p.factura_numero }}
+                    {% else %}
+                      —
+                    {% endif %}
+                  </div>
                   <div class="meta">
                     <div class="cliente">{{ p.cliente.nombre }}</div>
                     <div class="sub">
@@ -282,7 +294,13 @@
             <ul class="queue">
               {% for p in preparacion %}
                 <li class="card-row">
-                  <div class="num">#{{ p.numero }}</div>
+                  <div class="num">
+                    {% if p.factura_numero %}
+                      #{{ p.factura_numero }}
+                    {% else %}
+                      —
+                    {% endif %}
+                  </div>
                   <div class="meta">
                     <div class="cliente">{{ p.cliente.nombre }}</div>
                     <div class="sub">
@@ -311,7 +329,13 @@
             <ul class="queue">
               {% for p in en_ruta %}
                 <li class="card-row">
-                  <div class="num">#{{ p.numero }}</div>
+                  <div class="num">
+                    {% if p.factura_numero %}
+                      #{{ p.factura_numero }}
+                    {% else %}
+                      —
+                    {% endif %}
+                  </div>
                   <div class="meta">
                     <div class="cliente">{{ p.cliente.nombre }}</div>
                     <div class="sub">
