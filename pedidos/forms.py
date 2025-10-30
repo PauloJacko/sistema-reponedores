@@ -1,7 +1,6 @@
 from django import forms
 from django.forms import inlineformset_factory
 from django.core.exceptions import ValidationError
-
 from .models import Pedido, PedidoItem, PedidoEstados
 
 
@@ -34,8 +33,6 @@ class PedidoForm(forms.ModelForm):
         cleaned = super().clean()
         estado = cleaned.get("estado")
         factura_numero = cleaned.get("factura_numero")
-        # Si quisieras exigir también la fecha cuando se requiere factura:
-        # fecha_factura = cleaned.get("fecha_factura")
 
         if estado and _estado_requiere_factura(estado) and not factura_numero:
             raise ValidationError("Debes indicar el número de factura para este estado.")
@@ -59,7 +56,6 @@ class PedidoItemForm(forms.ModelForm):
 
 
 # === Formsets ===
-# Crear: al menos 1 ítem, sin checkbox DELETE
 PedidoItemFormSetCreate = inlineformset_factory(
     parent_model=Pedido,
     model=PedidoItem,
@@ -71,7 +67,6 @@ PedidoItemFormSetCreate = inlineformset_factory(
     validate_min=True,
 )
 
-# Editar: sin filas extra, con checkbox DELETE
 PedidoItemFormSetEdit = inlineformset_factory(
     parent_model=Pedido,
     model=PedidoItem,
@@ -115,13 +110,10 @@ class PedidoEstadoForm(forms.ModelForm):
         cleaned = super().clean()
         nuevo = cleaned.get("estado")
         factura_numero = cleaned.get("factura_numero")
-        # fecha_factura = cleaned.get("fecha_factura")  # opcional
 
-        # Validar transición en sí
         if self.pedido and nuevo and not self.pedido.can_change_to(nuevo):
             raise ValidationError("Transición de estado no permitida.")
 
-        # Si el estado destino requiere factura, debe existir ya en el pedido o venir en el formulario
         if nuevo and _estado_requiere_factura(nuevo):
             if not (getattr(self.instance, "factura_numero", None) or factura_numero):
                 raise ValidationError("Debes indicar el número de factura para este estado.")

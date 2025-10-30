@@ -4,7 +4,6 @@ from django.core.exceptions import ValidationError
 from django.conf import settings
 from decimal import Decimal
 from django.db.models import Q
-from django.db import models
 from core.validators import validar_rut, limpiar_rut, formatear_rut
 
 
@@ -161,6 +160,48 @@ class Usuario(models.Model):
     def nombre_completo(self):
         return f"{self.nombre} {self.apellido}".strip()
 
+
+class TipoCuenta(models.TextChoices):
+    CORRIENTE = "corriente", "Cuenta Corriente"
+    VISTA     = "vista", "Cuenta Vista / Chequera"
+    AHORRO    = "ahorro", "Cuenta de Ahorro"
+    RUT       = "rut", "CuentaRUT"
+
+class UsuarioDatosBancarios(models.Model):
+    usuario = models.OneToOneField(
+        'Usuario',
+        on_delete=models.CASCADE,
+        related_name='datos_bancarios'
+    )
+    banco = models.CharField(max_length=120)
+    tipo_cuenta = models.CharField(max_length=20, choices=TipoCuenta.choices)
+    numero_cuenta = models.CharField(
+        max_length=40,
+        help_text="Solo dígitos; sin puntos ni guiones.",
+        validators=[RegexValidator(regex=r'^[0-9]+$', message="Usa solo dígitos.")]
+    )
+
+    rut_titular = models.CharField(
+        max_length=15,
+        blank=True, null=True,
+        help_text="Ej: 12.345.678-9 (se normaliza en import).",
+        validators=[RegexValidator(regex=r'^[0-9.\-kK]+$', message='Formato de RUT inválido.')]
+    )
+    nombre_titular = models.CharField(max_length=160, blank=True, null=True)
+
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'usuario_datos_bancarios'
+        indexes = [
+            models.Index(fields=['banco']),
+            models.Index(fields=['numero_cuenta']),
+        ]
+
+    def __str__(self):
+        return f"{self.usuario.nombre} {self.usuario.apellido} - {self.banco} ({self.get_tipo_cuenta_display()})"
 
 # =========================
 # Comisiones por ROL (global)
