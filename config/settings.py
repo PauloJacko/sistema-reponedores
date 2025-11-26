@@ -6,7 +6,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = 'django-insecure-)tt2fempbj(7=-@hxy9ua*r&&#6wzlts#=!n48_*fz7q7w4*_x'
 DEBUG = True
-ALLOWED_HOSTS = ["127.0.0.1", "localhost", "sistema.cocalan.cl"]
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
